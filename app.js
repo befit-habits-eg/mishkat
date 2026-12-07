@@ -15,6 +15,7 @@ const RECITERS = [
   { id: 'panahitosi', name: 'جواد بناهي طوسي', base: 'https://yahosein.net/quran/mp3/1/panahitosi/panahitosi', pad: 3 }
 ];
 
+const LOCAL = new Set([1, 36, 55, 67, 97, 103, 105, 106, 107, 108, 109, 110, 111, 112, 113, 114]);
 const DEF = { theme: 'night', font: 19, reciter: 'kazimi', vol: 90, speed: 1, fx: 'off', lastSurah: 1 };
 const S = Object.assign({}, DEF, JSON.parse(localStorage.getItem('mishkat.settings') || '{}'));
 const saveS = () => localStorage.setItem('mishkat.settings', JSON.stringify(S));
@@ -35,6 +36,7 @@ let queue = [], qi = -1, playingKind = 'surah';
 
 function trackUrl(item) {
   if (item.kind === 'surah') {
+    if (LOCAL.has(+item.n)) return './audio/' + String(item.n).padStart(3, '0') + '.mp3';
     const r = RECITERS.find(x => x.id === (item.reciter || S.reciter)) || RECITERS[0];
     return r.base + String(item.n).padStart(r.pad, '0') + '.mp3';
   }
@@ -244,7 +246,7 @@ async function quran() {
     list.innerHTML = '';
     q.surahs.filter(s => !f || s.name.includes(f) || s.en.toLowerCase().includes(f.toLowerCase()) || String(s.n) === f)
       .forEach(s => {
-        const r = row({ href: '#/surah/' + s.n, num: AR(s.n), t1: 'سورة ' + s.name, t2: s.type === 'Meccan' ? 'مكية · ' + AR(s.ayahs.length) + ' آية' : 'مدنية · ' + AR(s.ayahs.length) + ' آية' });
+        const r = row({ href: '#/surah/' + s.n, num: AR(s.n), t1: 'سورة ' + s.name, t2: s.type === 'Meccan' ? 'مكية · ' + AR(s.ayahs.length) + ' آية' : 'مدنية · ' + AR(s.ayahs.length) + ' آية', badge: LOCAL.has(s.n) ? 'بدون نت' : null });
         list.appendChild(r);
       });
   };
@@ -258,7 +260,8 @@ async function surah(n) {
   const q = await data('quran');
   const s = q.surahs[n - 1];
   const rec = RECITERS.find(r => r.id === S.reciter) || RECITERS[0];
-  VIEW.appendChild(head('سورة ' + s.name, (s.type === 'Meccan' ? 'مكية' : 'مدنية') + ' · ' + AR(s.ayahs.length) + ' آية · بصوت ' + rec.name));
+  const local = LOCAL.has(n);
+  VIEW.appendChild(head('سورة ' + s.name, (s.type === 'Meccan' ? 'مكية' : 'مدنية') + ' · ' + AR(s.ayahs.length) + ' آية · بصوت ' + rec.name + (local ? ' · محفوظة على جهازك' : '')));
   const tools = el('div', 'dua-tools');
   const play = el('button', 'btn solid', '▶ اسمعي السورة');
   play.addEventListener('click', () => {
@@ -542,12 +545,12 @@ function settings() {
     return r;
   })());
   item('السرعة', '', seg([[0.75, 'أبطأ'], [1, 'عادي'], [1.25, 'أسرع']], S.speed, v => { S.speed = v; saveS(); audio.playbackRate = v; settings(); }));
-  item('تأثير الصوت', 'فخم = صوت أعمق وأعلى. بيشتغل لما مصدر الصوت يسمح بالمعالجة.', seg([['off', 'عادي'], ['on', 'فخم']], S.fx, v => {
+  item('تأثير الصوت', 'فخم = صوت أعمق وأعلى. شغّال على السور المحفوظة في التطبيق وصوت الرواديد.', seg([['off', 'عادي'], ['on', 'فخم']], S.fx, v => {
     S.fx = v; saveS(); fxChecked = false;
     if (v === 'on') {
       sheet('تأثير الصوت', (() => {
         const d = el('div');
-        d.appendChild(el('p', 'hint', 'التأثير بيشتغل على صوت الرواديد من مكتبة روضة (المصدر بيسمح). تلاوات القرآن من موقع يا حسين مش بتسمح بالمعالجة، فهنا بتحكمي في الصوت والسرعة بس.'));
+        d.appendChild(el('p', 'hint', 'التأثير بيشتغل على السور القصيرة المحفوظة جوه التطبيق (الفاتحة، يس، الرحمن، الملك، وقصار السور) وعلى صوت الرواديد. التلاوات الكاملة أونلاين من يا حسين مش بتسمح بالمعالجة، فهناك بتحكمي في الصوت والسرعة.'));
         return d;
       })());
     }
