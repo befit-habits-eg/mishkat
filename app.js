@@ -528,6 +528,10 @@ async function radood() {
   allCard.innerHTML = '<span class="av av-all"><svg class="ic"><use href="#i-mic"/></svg></span><span class="an">كل الرواديد</span>';
   allCard.addEventListener('click', () => { only = null; draw(); });
   strip.appendChild(allCard);
+  const mixCard = el('button', 'artist mix');
+  mixCard.innerHTML = '<span class="av av-mix"><svg class="ic"><use href="#i-play"/></svg></span><span class="an">ميكس مشكاة</span><span class="ac">كل الرواديد</span>';
+  mixCard.addEventListener('click', () => { const m = mixList(); if (m.length) ytShow(m[0], m); });
+  strip.appendChild(mixCard);
   reciters.forEach(r => {
     const b = el('button', 'artist' + (only === r.name ? ' on' : ''));
     b.innerHTML = '<img class="av" src="https://i.ytimg.com/vi/' + r.cover + '/mqdefault.jpg" alt="" loading="lazy">' +
@@ -549,6 +553,13 @@ async function radood() {
     else if (cur !== 'all' && cur !== 'new') a = a.filter(t => t.cat === cur);
     return a;
   };
+  const mixList = () => {
+    const by = {};
+    sorted.forEach(t => { (by[t.radood] = by[t.radood] || []).push(t); });
+    const keys = Object.keys(by), out = [];
+    for (let i = 0; i < 15; i++) keys.forEach(k => { if (by[k][i]) out.push(by[k][i]); });
+    return out;
+  };
   const draw = () => {
     grid.innerHTML = '';
     const list = shown();
@@ -569,6 +580,19 @@ async function radood() {
       c.appendChild(art);
       c.appendChild(el('div', 'r1', t.title.replace(/\s*\|.*$/, '')));
       c.appendChild(el('div', 'r2', t.radood + (t.date ? ' · ' + AR(t.date) : '')));
+      const modes = el('div', 'modes');
+      const vb = el('button', 'mode', 'فيديو');
+      vb.addEventListener('click', e => { e.stopPropagation(); ytShow(t, list); });
+      modes.appendChild(vb);
+      if (t.mp3) {
+        const ab = el('button', 'mode on', 'صوت');
+        ab.addEventListener('click', e => {
+          e.stopPropagation();
+          playItem({ kind: 'radood', id: t.vid, title: t.title, sub: t.radood, url: t.mp3 }, list.map(x => ({ kind: 'radood', id: x.vid, title: x.title, sub: x.radood, url: x.mp3 || '' })));
+        });
+        modes.appendChild(ab);
+      }
+      c.appendChild(modes);
       grid.appendChild(c);
     });
     if (!list.length) grid.appendChild(el('p', 'note', 'مفيش قصائد في التصنيف ده لسه.'));
@@ -590,6 +614,7 @@ async function radood() {
 
   VIEW.appendChild(grid);
   draw();
+  VIEW.appendChild(el('p', 'note', '«فيديو» بيشغّل القصيدة جوه التطبيق. «صوت» بيظهر لما تكون فيه ملف صوت مباشر للقصيدة، وساعتها بتفضل شغالة وانت بره التطبيق. القصائد اللي معندهاش ملف صوت مباشر فيديو بس لحد ما نضيف ملفاتها.'));
   VIEW.appendChild(el('p', 'note', 'القصائد ملك أصحابها. كل قصيدة بتتشغّل جوه التطبيق من القناة الرسمية للرادود، واسم الشاعر بيتكتب لما يكون مذكور في المنشور نفسه.'));
 }
 
