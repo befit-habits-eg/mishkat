@@ -103,17 +103,14 @@ function playItem(item, list) {
 }
 
 /* ===== مشغّل يوتيوب جوه التطبيق ===== */
-let YTAPI = null, YTP = null, ytMode = false, ytPoll = null, ytQ = [], ytI = -1;
-function loadYT() {
-  if (window.YT && window.YT.Player) return Promise.resolve();
-  if (YTAPI) return YTAPI;
-  YTAPI = new Promise(res => {
-    const prev = window.onYouTubeIframeAPIReady;
-    window.onYouTubeIframeAPIReady = () => { try { if (prev) prev(); } catch (e) {} res(); };
-    const s = document.createElement('script'); s.src = 'https://www.youtube.com/iframe_api';
-    document.head.appendChild(s);
-  });
-  return YTAPI;
+let YTP = null, ytMode = false, ytPoll = null, ytQ = [], ytI = -1;
+function ytFrame(track) {
+  const host = document.getElementById('yt-host');
+  if (!host) return;
+  const src = 'https://www.youtube-nocookie.com/embed/' + track.vid +
+    '?autoplay=1&rel=0&modestbranding=1&playsinline=1&enablejsapi=1&origin=' + encodeURIComponent(location.origin);
+  host.innerHTML = '<iframe src="' + src + '" title="' + (track.title || '').replace(/"/g, '') +
+    '" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe>';
 }
 function ytShow(track, list) {
   if (list) ytQ = list;
@@ -125,39 +122,13 @@ function ytShow(track, list) {
   $('#player').hidden = false;
   $('#pl-title').textContent = track.title;
   $('#pl-sub').textContent = track.radood + (track.date ? ' · ' + AR(track.date) : '');
-  $('#pl-state').textContent = 'بيتشغّل جوه التطبيق';
-  loadYT().then(() => {
-    if (!YTP) {
-      YTP = new YT.Player('yt-host', {
-        height: '100%', width: '100%', videoId: track.vid,
-        playerVars: { autoplay: 1, rel: 0, modestbranding: 1, playsinline: 1, origin: location.origin },
-        events: { onStateChange: ytState, onReady: () => { ytTick(); } }
-      });
-    } else {
-      YTP.loadVideoById(track.vid);
-    }
-    startTick();
-    markRows();
-  });
-}
-function ytState(e) {
-  const playing = e.data === 1;
-  $('#pl-toggle').innerHTML = '<svg class="ic"><use href="#' + (playing ? 'i-pause' : 'i-play') + '"/></svg>';
-  if (e.data === 0) ytNext();
-}
-function startTick() { clearInterval(ytPoll); ytPoll = setInterval(ytTick, 700); }
-function ytTick() {
-  if (!YTP || !YTP.getDuration) return;
-  const d = YTP.getDuration() || 0, t = YTP.getCurrentTime() || 0;
-  $('#pl-fill').style.width = d ? (t / d * 100) + '%' : '0%';
-  $('#pl-time').textContent = fmt(t);
-  $('#pl-dur').textContent = fmt(d);
-  const cur = ytQ[ytI];
-  $$('.trk').forEach(r => {
-    const bar = r.querySelector('.tprog i');
-    if (!bar) return;
-    if (cur && r.dataset.vid === cur.vid) bar.style.width = (d ? t / d * 100 : 0) + '%';
-  });
+  $('#pl-state').textContent = 'شغّال جوه التطبيق';
+  ytFrame(track);
+  $('#pl-toggle').innerHTML = '<svg class="ic"><use href="#i-pause"/></svg>';
+  $('#pl-fill').style.width = '0%';
+  $('#pl-time').textContent = '٠:٠٠';
+  $('#pl-dur').textContent = '—';
+  markRows();
 }
 function ytNext() { if (ytI + 1 < ytQ.length) { ytI++; ytShow(ytQ[ytI]); } }
 function ytPrev() { if (ytI > 0) { ytI--; ytShow(ytQ[ytI]); } }
@@ -168,9 +139,10 @@ function markRows() {
     r.classList.toggle('on', !!on);
     const b = r.querySelector('.pbtn');
     if (b) b.innerHTML = '<svg class="ic"><use href="#' + (on ? 'i-pause' : 'i-play') + '"/></svg>';
+    const bar = r.querySelector('.tprog i');
+    if (bar && !on) bar.style.width = '0%';
   });
 }
-
 function markPlaying() {
   const it = queue[qi];
   $('#pl-toggle').innerHTML = '<svg class="ic"><use href="#' + (audio.paused ? 'i-play' : 'i-pause') + '"/></svg>';
@@ -178,7 +150,7 @@ function markPlaying() {
 }
 function setState(t) { $('#pl-state').textContent = t; }
 function togglePlay() {
-  if (ytMode) { if (YTP) { (YTP.getPlayerState && YTP.getPlayerState() === 1) ? YTP.pauseVideo() : YTP.playVideo(); } return; }
+  if (ytMode) { const cur = ytQ[ytI]; if (cur) ytShow(cur); return; }
   if (!audio.src) { const last = queue[qi]; if (last) playItem(last); return; }
   if (audio.paused) audio.play().catch(() => {}); else audio.pause();
 }
