@@ -82,7 +82,7 @@ function playItem(item, list) {
   if (qi < 0) { queue = [item]; qi = 0; }
   const it = queue[qi];
   playingKind = it.kind;
-  ytMode = false; if ($('#yt-wrap')) $('#yt-wrap').hidden = true; if (ytPoll) { clearInterval(ytPoll); ytPoll = null; }
+  ytMode = false; document.body.classList.remove('yt-on'); if ($('#yt-wrap')) $('#yt-wrap').hidden = true; if (ytPoll) { clearInterval(ytPoll); ytPoll = null; }
   $('#player').hidden = false;
   $('#pl-title').textContent = it.title;
   $('#pl-sub').textContent = it.sub || '';
@@ -117,6 +117,7 @@ function ytShow(track, list) {
   ytI = ytQ.findIndex(t => t.vid === track.vid);
   if (ytI < 0) { ytQ = [track]; ytI = 0; }
   ytMode = true;
+  document.body.classList.add('yt-on');
   try { audio.pause(); } catch (e) {}
   $('#yt-wrap').hidden = false;
   $('#player').hidden = false;
