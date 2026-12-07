@@ -23,7 +23,7 @@ const saveS = () => localStorage.setItem('mishkat.settings', JSON.stringify(S));
 const cache = {};
 async function data(name) {
   if (cache[name]) return cache[name];
-  const r = await fetch('./data/' + name + '.json');
+  const r = await fetch('./data/' + name + '.json?v=26');
   if (!r.ok) throw new Error('data ' + name);
   cache[name] = await r.json();
   return cache[name];
