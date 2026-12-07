@@ -267,7 +267,7 @@ async function home() {
   VIEW.appendChild(el('p', 'note', 'كل نص هنا من كتاب معروف ومكتوب مصدره تحته. مفيش حديث أو نسبة من غير مصدر.'));
   try {
     const h = new Intl.DateTimeFormat('ar-SA-u-ca-islamic-umalqura', { day: 'numeric', month: 'long', year: 'numeric' }).format(new Date());
-    $('#hijri').textContent = h + ' هـ';
+    $('#hijri').textContent = h.replace(/\s*هـ\s*$/,'') + ' هـ';
   } catch (e) { $('#hijri').textContent = ''; }
 }
 
@@ -332,6 +332,10 @@ async function surah(n) {
   p.appendChild(body);
   rd.appendChild(p);
   VIEW.appendChild(rd);
+  const yw = $('#yt-wrap');
+  if (yw) yw.classList.toggle('mini', ytMode && root !== '/radood');
+  const pl = $('#player');
+  document.body.classList.toggle('has-player', !!(pl && !pl.hidden));
   window.scrollTo(0, 0);
 }
 
@@ -954,7 +958,7 @@ function applyTheme() {
 function setHijri() {
   try {
     const h = new Intl.DateTimeFormat('ar-SA-u-ca-islamic-umalqura', { day: 'numeric', month: 'long', year: 'numeric' }).format(new Date());
-    $('#hijri').textContent = h + ' هـ';
+    $('#hijri').textContent = h.replace(/\s*هـ\s*$/,'') + ' هـ';
   } catch (e) { $('#hijri').textContent = ''; }
 }
 function route() {
