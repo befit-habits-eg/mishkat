@@ -249,6 +249,7 @@ async function home() {
     ['/tibb', 'i-tibb', 'الطب والشفاء', 'آيات وأدعية'],
     ['/radood', 'i-mic', 'رواديد', 'سيد سلام، الخاقاني، باسم'],
     ['/tasbih', 'i-rings', 'المسبحة', 'تسبيح الزهراء والعدّاد'],
+    ['/prayer', 'i-prayer', 'مواقيت الصلاة', 'المنصورة — والقبلة'],
     ['/settings', 'i-gear', 'الإعدادات', 'الصوت، الخط، المصادر']
   ];
   tiles.forEach(([href, ic, t, s, wide]) => {
@@ -650,6 +651,91 @@ function tasbih() {
   }
   draw();
 }
+
+/* ===== مواقيت الصلاة والقبلة (حساب فلكي محلي) ===== */
+const CITY = { name: 'المنصورة', lat: 31.0409, lon: 31.3785, tz: 2 };
+function jd(y, m, d) {
+  if (m <= 2) { y -= 1; m += 12; }
+  const A = Math.floor(y / 100), B = 2 - A + Math.floor(A / 4);
+  return Math.floor(365.25 * (y + 4716)) + Math.floor(30.6001 * (m + 1)) + d + B - 1524.5;
+}
+function sunPos(date) {
+  const D = jd(date.getFullYear(), date.getMonth() + 1, date.getDate()) + 0.5 - CITY.tz / 24 - 0.5;
+  const n = D - 2451545.0;
+  const L = (280.460 + 0.9856474 * n) % 360;
+  const g = ((357.528 + 0.9856003 * n) % 360) * Math.PI / 180;
+  const lam = (L + 1.915 * Math.sin(g) + 0.020 * Math.sin(2 * g)) * Math.PI / 180;
+  const eps = (23.439 - 0.0000004 * n) * Math.PI / 180;
+  const dec = Math.asin(Math.sin(eps) * Math.sin(lam));
+  const ra = Math.atan2(Math.cos(eps) * Math.sin(lam), Math.cos(lam));
+  let eqt = (L - ra * 180 / Math.PI); eqt = ((eqt + 540) % 360) - 180;
+  eqt = eqt * 4 / 60 * 0.9973;
+  return { dec: dec * 180 / Math.PI, eqt };
+}
+function angleTime(angle, dec, lat) {
+  const c = (Math.sin(angle * Math.PI / 180) - Math.sin(lat * Math.PI / 180) * Math.sin(dec * Math.PI / 180)) /
+    (Math.cos(lat * Math.PI / 180) * Math.cos(dec * Math.PI / 180));
+  if (c > 1 || c < -1) return null;
+  return Math.acos(c) * 180 / Math.PI / 15;
+}
+function prayerTimes(date) {
+  const sp = sunPos(date);
+  const noon = 12 + CITY.tz - CITY.lon / 15 - sp.eqt;
+  const t = a => angleTime(a, sp.dec, CITY.lat);
+  const fajr = t(-16), rise = t(-0.833), set = t(-0.833), maghrib = t(-4);
+  const mk = (base, off) => (off == null ? null : base - off);
+  const f = (x) => {
+    if (x == null) return null;
+    x = ((x % 24) + 24) % 24;
+    let h = Math.floor(x), m = Math.round((x - h) * 60);
+    if (m === 60) { m = 0; h = (h + 1) % 24; }
+    return h + ':' + String(m).padStart(2, '0');
+  };
+  return [
+    ['الفجر', f(mk(noon, fajr))],
+    ['الشروق', f(mk(noon, rise))],
+    ['الظهر', f(noon + 0.05)],
+    ['الغروب', f(noon + set)],
+    ['المغرب', f(noon + maghrib)],
+    ['منتصف الليل', f(noon + 12)]
+  ];
+}
+function qiblaBearing(lat, lon) {
+  const kLat = 21.4225 * Math.PI / 180, kLon = 39.8262 * Math.PI / 180;
+  const p = lat * Math.PI / 180, dl = kLon - lon * Math.PI / 180;
+  const b = Math.atan2(Math.sin(dl), Math.cos(p) * Math.tan(kLat) - Math.sin(p) * Math.cos(dl));
+  return (b * 180 / Math.PI + 360) % 360;
+}
+function prayer() {
+  VIEW.innerHTML = '';
+  VIEW.appendChild(head('مواقيت الصلاة', 'حساب فلكي محلي لمدينة المنصورة — بيشتغل من غير نت.'));
+  const rows = prayerTimes(new Date());
+  const box = el('div', 'set');
+  rows.forEach(([k, v]) => {
+    const d = el('div', 'item');
+    const l = el('div'); l.appendChild(el('div', 'lbl', k));
+    d.appendChild(l); d.appendChild(el('span', 'ptime', v ? AR(v) : '—'));
+    box.appendChild(d);
+  });
+  VIEW.appendChild(box);
+
+  const bear = qiblaBearing(CITY.lat, CITY.lon);
+  const q = el('div', 'qibla');
+  const dial = el('div', 'dial');
+  const needle = el('div', 'needle');
+  needle.style.transform = 'rotate(' + bear + 'deg)';
+  dial.appendChild(needle);
+  q.appendChild(dial);
+  const qinfo = el('div', 'qinfo');
+  qinfo.appendChild(el('b', '', 'اتجاه القبلة: ' + AR(Math.round(bear)) + '° من الشمال'));
+  qinfo.appendChild(el('span', '', 'السهم على الدايرة بيشاور على القبلة من الشمال. لو موبايلك بيدعم البوصلة، افتحي التطبيق وحرّكيه لحد ما يظبط.'));
+  q.appendChild(qinfo);
+  VIEW.appendChild(el('div', 'grp-lbl', 'القبلة'));
+  VIEW.appendChild(q);
+
+  VIEW.appendChild(el('p', 'note', 'الحساب تقديري (الفجر ١٦°، والمغرب ٤° بعد غروب الشمس — الطريقة الشائعة عند الشيعة). المرجع أعلم وأدق، خصوصًا في الفجر والمغرب.'));
+}
+
 function toast(t) {
   const d = el('div', 'toast', t);
   document.body.appendChild(d);
@@ -814,6 +900,7 @@ function route() {
     else if (r === 'tibb') tibb();
     else if (r === 'radood') radood();
     else if (r === 'tasbih') tasbih();
+    else if (r === 'prayer') prayer();
     else if (r === 'more') more();
     else if (r === 'settings') settings();
     else if (r === 'sources') sources();
