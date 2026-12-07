@@ -332,10 +332,6 @@ async function surah(n) {
   p.appendChild(body);
   rd.appendChild(p);
   VIEW.appendChild(rd);
-  const yw = $('#yt-wrap');
-  if (yw) yw.classList.toggle('mini', ytMode && root !== '/radood');
-  const pl = $('#player');
-  document.body.classList.toggle('has-player', !!(pl && !pl.hidden));
   window.scrollTo(0, 0);
 }
 
@@ -992,6 +988,10 @@ function route() {
     VIEW.innerHTML = '';
     VIEW.appendChild(el('p', 'empty', 'حصلت مشكلة في تحميل الصفحة. جرّبي تاني.'));
   }
+  const yw = $('#yt-wrap');
+  if (yw) yw.classList.toggle('mini', ytMode && root !== '/radood');
+  const pl = $('#player');
+  document.body.classList.toggle('has-player', !!(pl && !pl.hidden));
   window.scrollTo(0, 0);
 }
 
