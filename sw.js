@@ -11,7 +11,16 @@ self.addEventListener('activate', e => {
 });
 self.addEventListener('fetch', e => {
   const u = new URL(e.request.url);
-  if (u.origin !== location.origin) return;
+  if (u.origin !== location.origin) {
+    if (e.request.destination === 'audio' || /\.mp3($|\?)/.test(u.pathname)) {
+      e.respondWith(caches.match(e.request).then(hit => hit || fetch(e.request).then(resp => {
+        const cp = resp.clone();
+        caches.open(CACHE).then(c => c.put(e.request, cp)).catch(() => {});
+        return resp;
+      }).catch(() => caches.match(e.request))));
+    }
+    return;
+  }
   e.respondWith(caches.match(e.request).then(r => r || fetch(e.request).then(resp => {
     const cp = resp.clone();
     caches.open(CACHE).then(c => c.put(e.request, cp)).catch(() => {});

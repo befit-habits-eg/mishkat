@@ -13,7 +13,7 @@ jobs:
           mkdir -p audio
           ok=0
           for n in 001 036 055 067 097 103 105 106 107 108 109 110 111 112 113 114; do
-            curl -sSL --max-time 180 -A "Mozilla/5.0" -o "audio/$n.mp3" "https://yahosein.net/quran/mp3/1/kazimi/kazimi$n.mp3" || true
+            curl -sSL --max-time 180 -A "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36" -e "https://yahosein.net/quran/" -H "Accept: audio/mpeg,*/*" -o "audio/$n.mp3" "https://yahosein.net/quran/mp3/1/kazimi/kazimi$n.mp3" || true
             sz=$(stat -c%s "audio/$n.mp3" 2>/dev/null || echo 0)
             if [ "$sz" -lt 20000 ]; then echo "skip $n ($sz bytes)"; rm -f "audio/$n.mp3"; else ok=$((ok+1)); echo "ok $n $sz"; fi
           done
