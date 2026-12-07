@@ -495,46 +495,100 @@ async function tibb() {
 
 async function radood() {
   VIEW.innerHTML = '';
-  VIEW.appendChild(head('رواديد', 'أحدث الإصدارات من القنوات الرسمية — بتشتغل جوه التطبيق من غير ما تخرجي.'));
+  VIEW.appendChild(head('رواديد', 'قصائد من القنوات الرسمية — بتشتغل جوه التطبيق من غير ما تخرجي.'));
+
+  const CATS = [
+    ['new', 'أحدث الإصدارات'], ['all', 'الكل'], ['albums', 'ألبومات'],
+    ['husayni', 'حسيني'], ['sad', 'حزين'], ['madih', 'مدح وفرح']
+  ];
+  const catOf = t => {
+    const x = (t.title + ' ' + (t.occasion || '')).toLowerCase();
+    if (/حزن|حزين|دمع|بكاء|نياح|نوحة/.test(x)) return 'sad';
+    if (/حسين|كربلاء|عاشور|عباس|زينب|أربعين|علي_الأكبر/.test(x)) return 'husayni';
+    if (/مدح|فرح|عيد|زفاف|مولد/.test(x)) return 'madih';
+    return 'husayni';
+  };
+
   const tr = await data('radood');
-  const names = ['الكل', ...new Set(tr.map(t => t.radood))];
+  tr.forEach(t => { t.cat = catOf(t); });
+  const sorted = tr.slice().sort((a, b) => (a.date < b.date ? 1 : -1));
+
+  let cur = 'new';
+  let only = null; // reciter filter
+
+  // ---- شريط الرواديد ----
+  const reciters = [];
+  const seen = {};
+  sorted.forEach(t => {
+    if (!seen[t.radood]) { seen[t.radood] = { name: t.radood, cover: t.vid, n: 0 }; reciters.push(seen[t.radood]); }
+    seen[t.radood].n++;
+  });
+  const strip = el('div', 'artists');
+  const allCard = el('button', 'artist' + (only === null ? ' on' : ''));
+  allCard.innerHTML = '<span class="av av-all"><svg class="ic"><use href="#i-mic"/></svg></span><span class="an">كل الرواديد</span>';
+  allCard.addEventListener('click', () => { only = null; draw(); });
+  strip.appendChild(allCard);
+  reciters.forEach(r => {
+    const b = el('button', 'artist' + (only === r.name ? ' on' : ''));
+    b.innerHTML = '<img class="av" src="https://i.ytimg.com/vi/' + r.cover + '/mqdefault.jpg" alt="" loading="lazy">' +
+      '<span class="an">' + r.name + '</span><span class="ac">' + AR(r.n) + ' قصيدة</span>';
+    b.addEventListener('click', () => { only = (only === r.name ? null : r.name); draw(); });
+    strip.appendChild(b);
+  });
+  VIEW.appendChild(strip);
+
+  // ---- الفلاتر ----
   const chips = el('div', 'chips');
-  let cur = 'الكل';
-  const list = el('div', 'trks');
-  const shown = () => tr.filter(t => cur === 'الكل' || t.radood === cur).sort((a, b) => (a.date < b.date ? 1 : -1));
+  const playAll = el('button', 'playall');
+  playAll.innerHTML = '<svg class="ic"><use href="#i-play"/></svg> تشغيل الكل';
+
+  const grid = el('div', 'rgrid');
+  const shown = () => {
+    let a = sorted.filter(t => !only || t.radood === only);
+    if (cur === 'albums') a = a.filter(t => t.radood === 'سيد سلام الحسيني');
+    else if (cur !== 'all' && cur !== 'new') a = a.filter(t => t.cat === cur);
+    return a;
+  };
   const draw = () => {
-    list.innerHTML = '';
-    shown().forEach(t => {
-      const r = el('div', 'trk');
-      r.dataset.vid = t.vid;
-      const b = el('button', 'pbtn');
-      b.innerHTML = '<svg class="ic"><use href="#i-play"/></svg>';
-      b.addEventListener('click', () => {
-        if (ytMode && ytQ[ytI] && ytQ[ytI].vid === t.vid) { togglePlay(); return; }
-        ytShow(t, shown());
-      });
-      r.appendChild(b);
-      const info = el('div', 'tinfo');
-      info.appendChild(el('div', 't1', t.title));
-      const sub = [t.radood, t.poet ? 'كلمات: ' + t.poet : '', t.date ? AR(t.date) : ''].filter(Boolean).join(' · ');
-      info.appendChild(el('div', 't2', sub));
-      const pr = el('div', 'tprog'); pr.appendChild(el('i')); info.appendChild(pr);
-      r.appendChild(info);
-      const img = el('img', 'th'); img.loading = 'lazy'; img.src = 'https://i.ytimg.com/vi/' + t.vid + '/mqdefault.jpg'; img.alt = '';
-      img.addEventListener('click', () => ytShow(t, shown()));
-      r.appendChild(img);
-      list.appendChild(r);
+    grid.innerHTML = '';
+    const list = shown();
+    $$('.artist', strip).forEach(a => {
+      const nm = a.querySelector('.an').textContent;
+      a.classList.toggle('on', only ? nm === only : nm === 'كل الرواديد');
     });
+    list.forEach(t => {
+      const c = el('div', 'trk rcell');
+      c.dataset.vid = t.vid;
+      const art = el('div', 'rart');
+      art.innerHTML = '<img src="https://i.ytimg.com/vi/' + t.vid + '/mqdefault.jpg" alt="" loading="lazy">' +
+        '<span class="pbtn"><svg class="ic"><use href="#i-play"/></svg></span>';
+      art.addEventListener('click', () => {
+        if (ytMode && ytQ[ytI] && ytQ[ytI].vid === t.vid) { togglePlay(); return; }
+        ytShow(t, list);
+      });
+      c.appendChild(art);
+      c.appendChild(el('div', 'r1', t.title.replace(/\s*\|.*$/, '')));
+      c.appendChild(el('div', 'r2', t.radood + (t.date ? ' · ' + AR(t.date) : '')));
+      grid.appendChild(c);
+    });
+    if (!list.length) grid.appendChild(el('p', 'note', 'مفيش قصائد في التصنيف ده لسه.'));
+    playAll.onclick = () => { if (list.length) ytShow(list[0], list); };
     markRows();
   };
-  names.forEach(n => {
-    const b = el('button', 'chip' + (n === cur ? ' on' : ''), n);
-    b.addEventListener('click', () => { cur = n; $$('.chip', chips).forEach(c => c.classList.remove('on')); b.classList.add('on'); draw(); });
+
+  CATS.forEach(([k, label]) => {
+    const b = el('button', 'chip' + (k === cur ? ' on' : ''), label);
+    b.addEventListener('click', () => { cur = k; $$('.chip', chips).forEach(c => c.classList.remove('on')); b.classList.add('on'); draw(); });
     chips.appendChild(b);
   });
   VIEW.appendChild(chips);
-  VIEW.appendChild(el('div', 'grp-lbl', 'أحدث الإصدارات'));
-  VIEW.appendChild(list);
+
+  const bar = el('div', 'secbar');
+  bar.appendChild(el('div', 'grp-lbl', 'القصائد'));
+  bar.appendChild(playAll);
+  VIEW.appendChild(bar);
+
+  VIEW.appendChild(grid);
   draw();
   VIEW.appendChild(el('p', 'note', 'القصائد ملك أصحابها. كل قصيدة بتتشغّل جوه التطبيق من القناة الرسمية للرادود، واسم الشاعر بيتكتب لما يكون مذكور في المنشور نفسه.'));
 }
