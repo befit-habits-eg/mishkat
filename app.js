@@ -16,7 +16,7 @@ const RECITERS = [
 ];
 
 const LOCAL = new Set([1, 36, 55, 67, 97, 103, 105, 106, 107, 108, 109, 110, 111, 112, 113, 114]);
-const DEF = { theme: 'green', font: 19, reciter: 'kazimi', vol: 90, speed: 1, fx: 'off', lastSurah: 1 };
+const DEF = { theme: 'green', font: 19, reciter: 'kazimi', vol: 90, speed: 1, fx: 'off', lastSurah: 1, tasbih: { id: 'subhan', step: 0, count: 0, target: 33 } };
 const S = Object.assign({}, DEF, JSON.parse(localStorage.getItem('mishkat.settings') || '{}'));
 const saveS = () => localStorage.setItem('mishkat.settings', JSON.stringify(S));
 
@@ -248,6 +248,7 @@ async function home() {
     ['/stories', 'i-story', 'قصص', 'من القرآن'],
     ['/tibb', 'i-tibb', 'الطب والشفاء', 'آيات وأدعية'],
     ['/radood', 'i-mic', 'رواديد', 'سيد سلام، الخاقاني، باسم'],
+    ['/tasbih', 'i-rings', 'المسبحة', 'تسبيح الزهراء والعدّاد'],
     ['/settings', 'i-gear', 'الإعدادات', 'الصوت، الخط، المصادر']
   ];
   tiles.forEach(([href, ic, t, s, wide]) => {
@@ -537,6 +538,125 @@ async function radood() {
   VIEW.appendChild(el('p', 'note', 'القصائد ملك أصحابها. كل قصيدة بتتشغّل جوه التطبيق من القناة الرسمية للرادود، واسم الشاعر بيتكتب لما يكون مذكور في المنشور نفسه.'));
 }
 
+
+/* ===== المسبحة ===== */
+const TASBIH = [
+  { id: 'subhan', text: 'سبحان الله', target: 33 },
+  { id: 'hamd', text: 'الحمد لله', target: 33 },
+  { id: 'akbar', text: 'الله أكبر', target: 34 },
+  { id: 'tahlil', text: 'لا إله إلا الله', target: 100 },
+  { id: 'salawat', text: 'اللهم صلّ على محمد وآل محمد', target: 100 },
+  { id: 'zahra', text: 'تسبيح الزهراء عليها السلام', target: 0 }
+];
+const ZAHRA = [{ text: 'الله أكبر', n: 34 }, { text: 'الحمد لله', n: 33 }, { text: 'سبحان الله', n: 33 }];
+function beep() {
+  try {
+    const C = window.AudioContext || window.webkitAudioContext; if (!C) return;
+    const c = new C(); const o = c.createOscillator(); const g = c.createGain();
+    o.connect(g); g.connect(c.destination); o.type = 'sine'; o.frequency.value = 880;
+    g.gain.setValueAtTime(0.0001, c.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.22, c.currentTime + 0.02);
+    g.gain.exponentialRampToValueAtTime(0.0001, c.currentTime + 0.35);
+    o.start(); o.stop(c.currentTime + 0.36);
+    setTimeout(() => { try { c.close(); } catch (e) {} }, 700);
+  } catch (e) {}
+}
+function buzz() { try { if (navigator.vibrate) navigator.vibrate([45, 55, 45]); } catch (e) {} }
+function tasbih() {
+  VIEW.innerHTML = '';
+  VIEW.appendChild(head('المسبحة', 'عدّاد التسبيح — العدد بيتحفظ على موبايلك.'));
+  if (!S.tasbih || !S.tasbih.id) S.tasbih = { id: 'subhan', step: 0, count: 0, target: 33 };
+  const T = S.tasbih;
+  const save = () => saveS();
+  const cur = () => TASBIH.find(x => x.id === T.id) || TASBIH[0];
+
+  const chips = el('div', 'chips');
+  const targetRow = el('div', 'chips');
+  const ring = el('button', 'ring');
+  const num = el('div', 'ring-num');
+  const phrase = el('div', 'ring-phrase');
+  const sub = el('div', 'ring-sub');
+  ring.appendChild(phrase); ring.appendChild(num); ring.appendChild(sub);
+  const tools = el('div', 'tasbih-tools');
+
+  const label = () => {
+    if (T.id === 'zahra') {
+      const st = ZAHRA[Math.min(T.step, ZAHRA.length - 1)];
+      return { text: st.text, target: st.n, step: T.step };
+    }
+    const c = cur();
+    return { text: c.text, target: T.target || c.target, step: -1 };
+  };
+  const draw = () => {
+    const L = label();
+    phrase.textContent = L.text;
+    num.textContent = AR(T.count);
+    const pct = L.target ? Math.min(100, T.count / L.target * 100) : 0;
+    ring.style.background = 'conic-gradient(var(--gold) ' + pct + '%, rgba(255,255,255,.10) ' + pct + '%)';
+    sub.textContent = L.step >= 0
+      ? 'الخطوة ' + AR(L.step + 1) + ' من ٣ — الهدف ' + AR(L.target)
+      : 'الهدف ' + AR(L.target);
+    ring.classList.toggle('done', L.target > 0 && T.count >= L.target);
+  };
+  const stepDone = () => {
+    buzz(); beep();
+    if (T.id === 'zahra') {
+      if (T.step < ZAHRA.length - 1) { T.step++; T.count = 0; save(); draw(); }
+      else { T.step = 0; T.count = 0; save(); draw(); toast('تمّ تسبيح الزهراء عليها السلام'); }
+    } else {
+      toast('تمّ العدد — تقبّل الله');
+    }
+  };
+  ring.addEventListener('click', () => {
+    const L = label();
+    T.count++;
+    if (L.target && T.count >= L.target) { T.count = L.target; save(); draw(); stepDone(); return; }
+    save(); draw();
+  });
+
+  TASBIH.forEach(d => {
+    const b = el('button', 'chip' + (d.id === T.id ? ' on' : ''), d.text);
+    b.addEventListener('click', () => {
+      T.id = d.id; T.count = 0; T.step = 0;
+      T.target = d.target || 33;
+      save(); tasbih();
+    });
+    chips.appendChild(b);
+  });
+
+  if (T.id !== 'zahra') {
+    [33, 34, 100].forEach(n => {
+      const b = el('button', 'chip' + (T.target === n ? ' on' : ''), AR(n));
+      b.addEventListener('click', () => { T.target = n; T.count = Math.min(T.count, n); save(); tasbih(); });
+      targetRow.appendChild(b);
+    });
+  }
+
+  const reset = el('button', 'btn-soft', 'تصفير');
+  reset.addEventListener('click', () => { T.count = 0; T.step = 0; save(); draw(); });
+  const minus = el('button', 'btn-soft', '−١');
+  minus.addEventListener('click', () => { T.count = Math.max(0, T.count - 1); save(); draw(); });
+  tools.appendChild(minus); tools.appendChild(reset);
+
+  VIEW.appendChild(el('div', 'grp-lbl', 'الذكر'));
+  VIEW.appendChild(chips);
+  if (T.id !== 'zahra') { VIEW.appendChild(el('div', 'grp-lbl', 'العدد')); VIEW.appendChild(targetRow); }
+  VIEW.appendChild(ring);
+  VIEW.appendChild(tools);
+  if (T.id === 'zahra') {
+    VIEW.appendChild(el('p', 'note', 'تسبيح فاطمة الزهراء عليها السلام: ٣٤ الله أكبر، ٣٣ الحمد لله، ٣٣ سبحان الله — المصدر: مفاتيح الجنان، تعقيب الصلوات.'));
+  } else {
+    VIEW.appendChild(el('p', 'note', 'المسبحة بتشتغل من غير نت، والعدد محفوظ حتى لو قفلتي التطبيق.'));
+  }
+  draw();
+}
+function toast(t) {
+  const d = el('div', 'toast', t);
+  document.body.appendChild(d);
+  setTimeout(() => d.classList.add('in'), 10);
+  setTimeout(() => { d.classList.remove('in'); setTimeout(() => d.remove(), 300); }, 1900);
+}
+
 function more() {
   VIEW.innerHTML = '';
   VIEW.appendChild(head('المزيد', 'الكتب والقصص والطب والإعدادات.'));
@@ -544,6 +664,7 @@ function more() {
   [
     ['/sahifa', 'الصحيفة السجادية', '٥٠ دعاءً'],
     ['/kafi', 'أحاديث أهل البيت', 'الكافي — كتاب العقل والجهل'],
+    ['/tasbih', 'المسبحة', 'تسبيح الزهراء وعدّاد التسبيح'],
     ['/nahj', 'نهج البلاغة', 'الخطبة الشقشقية وحِكم'],
     ['/stories', 'قصص', 'من القرآن'],
     ['/tibb', 'الطب والشفاء', 'آيات وأدعية'],
@@ -692,6 +813,7 @@ function route() {
     else if (r === 'story') story(p[1]);
     else if (r === 'tibb') tibb();
     else if (r === 'radood') radood();
+    else if (r === 'tasbih') tasbih();
     else if (r === 'more') more();
     else if (r === 'settings') settings();
     else if (r === 'sources') sources();
