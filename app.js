@@ -134,6 +134,7 @@ function head(title, sub) {
   const d = el('div', 'page-head');
   d.appendChild(el('h1', 'page-title', title));
   if (sub) d.appendChild(el('p', 'page-sub', sub));
+  d.appendChild(el('div', 'orn'));
   return d;
 }
 function row(o) {
@@ -646,6 +647,35 @@ function route() {
   }
   window.scrollTo(0, 0);
 }
+
+/* ===== بانر التثبيت ===== */
+(function installBar() {
+  const bar = $('#install-bar');
+  if (!bar) return;
+  const standalone = () => window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+  const off = () => { try { return localStorage.getItem('mk_install_off') === '1'; } catch (e) { return false; } };
+  const show = () => { bar.hidden = !!(standalone() || off()); };
+  window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); window.__mkPrompt = e; show(); });
+  window.addEventListener('appinstalled', () => { try { localStorage.setItem('mk_install_off', '1'); } catch (e) {} bar.hidden = true; });
+  $('#install-x').addEventListener('click', () => { try { localStorage.setItem('mk_install_off', '1'); } catch (e) {} bar.hidden = true; });
+  $('#install-go').addEventListener('click', async () => {
+    const p = window.__mkPrompt;
+    if (p) {
+      p.prompt();
+      try { const r = await p.userChoice; if (r && r.outcome === 'accepted') { bar.hidden = true; } } catch (e) {}
+      window.__mkPrompt = null;
+      return;
+    }
+    const d = el('div');
+    d.appendChild(el('p', 'hint', 'أندرويد (كروم): من النقط التلاتة ⋮ اختاري «إضافة إلى الشاشة الرئيسية» أو «تثبيت التطبيق».'));
+    d.appendChild(el('p', 'hint', 'آيفون (سفاري): زر المشاركة ⬆️ ثم «إضافة إلى الشاشة الرئيسية».'));
+    d.appendChild(el('p', 'hint', 'لو بتفتحي اللينك من واتساب أو إنستجرام، افتحيه في كروم أو سفاري الأول.'));
+    sheet('تثبيت مِشكاة', d);
+  });
+  show();
+  setTimeout(show, 1500);
+})();
+
 window.addEventListener('hashchange', route);
 applyTheme();
 $('#btn-settings').addEventListener('click', () => { location.hash = '#/settings'; });

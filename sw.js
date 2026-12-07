@@ -1,4 +1,4 @@
-const CACHE = 'mishkat-v4';
+const CACHE = 'mishkat-v5';
 const SHELL = ['./','./index.html','./styles.css?v=7','./app.js?v=7','./manifest.webmanifest',
   './data/quran.json','./data/content.json','./data/duas.json','./data/sahifa.json',
   './data/kafi.json','./data/nahj.json','./data/radood.json',
@@ -19,6 +19,10 @@ function netFirst(req, fb) {
 self.addEventListener('fetch', e => {
   const u = new URL(e.request.url);
   if (u.origin !== location.origin) {
+    if (e.request.destination === 'font' || e.request.destination === 'style') {
+      e.respondWith(caches.match(e.request).then(hit => { const net = fetch(e.request).then(r => { const cp = r.clone(); caches.open(CACHE).then(c => c.put(e.request, cp)).catch(() => {}); return r; }).catch(() => hit); return hit || net; }));
+      return;
+    }
     if (e.request.destination === 'audio' || /\.mp3($|\?)/.test(u.pathname)) {
       e.respondWith(caches.match(e.request).then(hit => hit || fetch(e.request).then(resp => {
         const cp = resp.clone();
