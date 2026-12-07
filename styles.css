@@ -236,6 +236,12 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:18px;heigh
 :root[data-theme="rose"] .paper .ayah-mark{color:#a35a76}
 :root[data-theme="night"] .paper{background:linear-gradient(180deg,#f8f5ee,#efe8d8)}
 :root[data-theme="day"] .theme-card{background:rgba(255,255,255,.5)}
+:root[data-theme="day"] .install{background:linear-gradient(135deg,#fbf7ec,#f0ead8);border-color:rgba(58,92,58,.35)}
+:root[data-theme="day"] .install .tx b{color:#3f5a2a}
+:root[data-theme="day"] .install .tx span{color:#4a5340}
+:root[data-theme="day"] .install .go{color:#fbf7ec;background:linear-gradient(180deg,#3f6a3a,#2f5230)}
+:root[data-theme="day"] .install .x{color:#6a7561}
+:root[data-theme="day"] .brand-name{background:linear-gradient(180deg,#8a6a1e,#6d5218 60%,#9a7d3c);-webkit-background-clip:text;background-clip:text}
 
 .grp-lbl{margin:16px 18px 2px;font-size:12.5px;font-weight:700;letter-spacing:.3px;color:var(--gold);opacity:.9}
 .themes{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin:8px 14px 4px}
