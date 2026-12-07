@@ -82,6 +82,7 @@ function playItem(item, list) {
   if (qi < 0) { queue = [item]; qi = 0; }
   const it = queue[qi];
   playingKind = it.kind;
+  ytMode = false; if ($('#yt-wrap')) $('#yt-wrap').hidden = true; if (ytPoll) { clearInterval(ytPoll); ytPoll = null; }
   $('#player').hidden = false;
   $('#pl-title').textContent = it.title;
   $('#pl-sub').textContent = it.sub || '';
@@ -100,6 +101,76 @@ function playItem(item, list) {
   localStorage.setItem('mishkat.lastPlay', JSON.stringify({ kind: it.kind, id: it.id }));
   markPlaying();
 }
+
+/* ===== مشغّل يوتيوب جوه التطبيق ===== */
+let YTAPI = null, YTP = null, ytMode = false, ytPoll = null, ytQ = [], ytI = -1;
+function loadYT() {
+  if (window.YT && window.YT.Player) return Promise.resolve();
+  if (YTAPI) return YTAPI;
+  YTAPI = new Promise(res => {
+    const prev = window.onYouTubeIframeAPIReady;
+    window.onYouTubeIframeAPIReady = () => { try { if (prev) prev(); } catch (e) {} res(); };
+    const s = document.createElement('script'); s.src = 'https://www.youtube.com/iframe_api';
+    document.head.appendChild(s);
+  });
+  return YTAPI;
+}
+function ytShow(track, list) {
+  if (list) ytQ = list;
+  ytI = ytQ.findIndex(t => t.vid === track.vid);
+  if (ytI < 0) { ytQ = [track]; ytI = 0; }
+  ytMode = true;
+  try { audio.pause(); } catch (e) {}
+  $('#yt-wrap').hidden = false;
+  $('#player').hidden = false;
+  $('#pl-title').textContent = track.title;
+  $('#pl-sub').textContent = track.radood + (track.date ? ' · ' + AR(track.date) : '');
+  $('#pl-state').textContent = 'بيتشغّل جوه التطبيق';
+  loadYT().then(() => {
+    if (!YTP) {
+      YTP = new YT.Player('yt-host', {
+        height: '100%', width: '100%', videoId: track.vid,
+        playerVars: { autoplay: 1, rel: 0, modestbranding: 1, playsinline: 1, origin: location.origin },
+        events: { onStateChange: ytState, onReady: () => { ytTick(); } }
+      });
+    } else {
+      YTP.loadVideoById(track.vid);
+    }
+    startTick();
+    markRows();
+  });
+}
+function ytState(e) {
+  const playing = e.data === 1;
+  $('#pl-toggle').innerHTML = '<svg class="ic"><use href="#' + (playing ? 'i-pause' : 'i-play') + '"/></svg>';
+  if (e.data === 0) ytNext();
+}
+function startTick() { clearInterval(ytPoll); ytPoll = setInterval(ytTick, 700); }
+function ytTick() {
+  if (!YTP || !YTP.getDuration) return;
+  const d = YTP.getDuration() || 0, t = YTP.getCurrentTime() || 0;
+  $('#pl-fill').style.width = d ? (t / d * 100) + '%' : '0%';
+  $('#pl-time').textContent = fmt(t);
+  $('#pl-dur').textContent = fmt(d);
+  const cur = ytQ[ytI];
+  $$('.trk').forEach(r => {
+    const bar = r.querySelector('.tprog i');
+    if (!bar) return;
+    if (cur && r.dataset.vid === cur.vid) bar.style.width = (d ? t / d * 100 : 0) + '%';
+  });
+}
+function ytNext() { if (ytI + 1 < ytQ.length) { ytI++; ytShow(ytQ[ytI]); } }
+function ytPrev() { if (ytI > 0) { ytI--; ytShow(ytQ[ytI]); } }
+function markRows() {
+  const cur = ytQ[ytI];
+  $$('.trk').forEach(r => {
+    const on = cur && r.dataset.vid === cur.vid;
+    r.classList.toggle('on', !!on);
+    const b = r.querySelector('.pbtn');
+    if (b) b.innerHTML = '<svg class="ic"><use href="#' + (on ? 'i-pause' : 'i-play') + '"/></svg>';
+  });
+}
+
 function markPlaying() {
   const it = queue[qi];
   $('#pl-toggle').innerHTML = '<svg class="ic"><use href="#' + (audio.paused ? 'i-play' : 'i-pause') + '"/></svg>';
@@ -107,6 +178,7 @@ function markPlaying() {
 }
 function setState(t) { $('#pl-state').textContent = t; }
 function togglePlay() {
+  if (ytMode) { if (YTP) { (YTP.getPlayerState && YTP.getPlayerState() === 1) ? YTP.pauseVideo() : YTP.playVideo(); } return; }
   if (!audio.src) { const last = queue[qi]; if (last) playItem(last); return; }
   if (audio.paused) audio.play().catch(() => {}); else audio.pause();
 }
@@ -121,8 +193,8 @@ audio.addEventListener('timeupdate', () => {
 audio.addEventListener('ended', () => { if (qi + 1 < queue.length) { qi++; playItem(queue[qi]); } else markPlaying(); });
 audio.addEventListener('error', () => setState('مش قادر يشغّل الصوت'));
 $('#pl-toggle').addEventListener('click', togglePlay);
-$('#pl-prev').addEventListener('click', () => { if (qi > 0) { qi--; playItem(queue[qi]); } });
-$('#pl-next').addEventListener('click', () => { if (qi + 1 < queue.length) { qi++; playItem(queue[qi]); } });
+$('#pl-prev').addEventListener('click', () => { if (ytMode) { ytPrev(); return; } if (qi > 0) { qi--; playItem(queue[qi]); } });
+$('#pl-next').addEventListener('click', () => { if (ytMode) { ytNext(); return; } if (qi + 1 < queue.length) { qi++; playItem(queue[qi]); } });
 $('#pl-bar').addEventListener('click', e => {
   const r = e.currentTarget.getBoundingClientRect();
   const x = (e.clientX - r.left) / r.width;
@@ -449,39 +521,37 @@ async function tibb() {
 
 async function radood() {
   VIEW.innerHTML = '';
-  VIEW.appendChild(head('رواديد', 'أحدث القصائد من القنوات الرسمية على يوتيوب. الصوت بيفتح على يوتيوب لو مفيش ملف مباشر.'));
+  VIEW.appendChild(head('رواديد', 'أحدث الإصدارات من القنوات الرسمية — بتشتغل جوه التطبيق من غير ما تخرجي.'));
   const tr = await data('radood');
-  const names = [...new Set(tr.map(t => t.radood))];
+  const names = ['الكل', ...new Set(tr.map(t => t.radood))];
   const chips = el('div', 'chips');
-  let cur = names[0];
-  const list = el('div', '');
+  let cur = 'الكل';
+  const list = el('div', 'trks');
+  const shown = () => tr.filter(t => cur === 'الكل' || t.radood === cur).sort((a, b) => (a.date < b.date ? 1 : -1));
   const draw = () => {
     list.innerHTML = '';
-    tr.filter(t => t.radood === cur).forEach(t => {
-      const box = el('div', 'track');
-      const img = el('img'); img.loading = 'lazy'; img.src = 'https://i.ytimg.com/vi/' + t.vid + '/mqdefault.jpg'; img.alt = t.title;
-      box.appendChild(img);
-      const txt = el('div', 'txt');
-      txt.appendChild(el('div', 't1', t.title));
-      const sub = [t.poet ? 'كلمات: ' + t.poet : '', t.date ? AR(t.date) : ''].filter(Boolean).join(' · ');
-      txt.appendChild(el('div', 't2', sub));
-      box.appendChild(txt);
-      const acts = el('div', 'acts');
-      if (t.mp3) {
-        const b = el('button', 'mini', '▶ استماع');
-        b.addEventListener('click', () => playItem({ id: 'r' + t.vid, kind: 'mp3', url: t.mp3, title: t.title, sub: t.radood + ' — مكتبة روضة' }, [{ id: 'r' + t.vid, kind: 'mp3', url: t.mp3, title: t.title, sub: t.radood }]));
-        acts.appendChild(b);
-      }
-      const y = el('button', 'mini', 'يوتيوب');
-      y.addEventListener('click', () => {
-        const w = el('div', 'frame-wrap');
-        w.innerHTML = '<iframe src="https://www.youtube-nocookie.com/embed/' + t.vid + '?autoplay=1&rel=0" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe>';
-        sheet(t.radood + ' — ' + t.title, w);
+    shown().forEach(t => {
+      const r = el('div', 'trk');
+      r.dataset.vid = t.vid;
+      const b = el('button', 'pbtn');
+      b.innerHTML = '<svg class="ic"><use href="#i-play"/></svg>';
+      b.addEventListener('click', () => {
+        if (ytMode && ytQ[ytI] && ytQ[ytI].vid === t.vid) { togglePlay(); return; }
+        ytShow(t, shown());
       });
-      acts.appendChild(y);
-      box.appendChild(acts);
-      list.appendChild(box);
+      r.appendChild(b);
+      const info = el('div', 'tinfo');
+      info.appendChild(el('div', 't1', t.title));
+      const sub = [t.radood, t.poet ? 'كلمات: ' + t.poet : '', t.date ? AR(t.date) : ''].filter(Boolean).join(' · ');
+      info.appendChild(el('div', 't2', sub));
+      const pr = el('div', 'tprog'); pr.appendChild(el('i')); info.appendChild(pr);
+      r.appendChild(info);
+      const img = el('img', 'th'); img.loading = 'lazy'; img.src = 'https://i.ytimg.com/vi/' + t.vid + '/mqdefault.jpg'; img.alt = '';
+      img.addEventListener('click', () => ytShow(t, shown()));
+      r.appendChild(img);
+      list.appendChild(r);
     });
+    markRows();
   };
   names.forEach(n => {
     const b = el('button', 'chip' + (n === cur ? ' on' : ''), n);
@@ -489,9 +559,10 @@ async function radood() {
     chips.appendChild(b);
   });
   VIEW.appendChild(chips);
+  VIEW.appendChild(el('div', 'grp-lbl', 'أحدث الإصدارات'));
   VIEW.appendChild(list);
   draw();
-  VIEW.appendChild(el('p', 'note', 'القصائد والكلمات ملك أصحابها. التطبيق بيعرض أحدث المنشور على القناة الرسمية للرادود، والكلمات المكتوبة بتتحط بس لما تكون منشورة رسميًا.'));
+  VIEW.appendChild(el('p', 'note', 'القصائد ملك أصحابها. كل قصيدة بتتشغّل جوه التطبيق من القناة الرسمية للرادود، واسم الشاعر بيتكتب لما يكون مذكور في المنشور نفسه.'));
 }
 
 function more() {
