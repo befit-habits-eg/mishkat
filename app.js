@@ -436,6 +436,13 @@ async function tibb() {
   const rd = el('div', 'reader');
   c.tibb.forEach(t => rd.appendChild(paper(t.title, t.source, t.text)));
   VIEW.appendChild(rd);
+  if (c.risala) {
+    VIEW.appendChild(head('من الرسالة الذهبية', 'الإمام علي بن موسى الرضا عليه السلام — فصول في حفظ الصحة، بنصّها وصفحتها.'));
+    const r2 = el('div', 'reader');
+    c.risala.forEach(t => r2.appendChild(paper(t.title, t.source, t.text)));
+    VIEW.appendChild(r2);
+    VIEW.appendChild(el('p', 'note', c.risalaNote));
+  }
   VIEW.appendChild(el('p', 'note', c.tibbNote));
 }
 
