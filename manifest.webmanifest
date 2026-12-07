@@ -1,13 +1,13 @@
 {
-  "name": "مِشكاة",
-  "short_name": "مِشكاة",
+  "name": "مشكاة العارفين",
+  "short_name": "مشكاة العارفين",
   "description": "القرآن بأصوات قرّاء، أدعية وزيارات، الصحيفة السجادية، أحاديث أهل البيت، ورواديد.",
   "lang": "ar", "dir": "rtl",
   "start_url": "./index.html", "scope": "./",
   "display": "standalone",
   "display_override": ["standalone", "fullscreen"],
   "orientation": "portrait",
-  "background_color": "#071a1c", "theme_color": "#071a1c",
+  "background_color": "#08251b", "theme_color": "#08251b",
   "categories": ["books", "lifestyle", "education"],
   "icons": [
     {"src": "./icons/icon-192.png", "sizes": "192x192", "type": "image/png"},

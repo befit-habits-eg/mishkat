@@ -1,5 +1,5 @@
 'use strict';
-/* مِشكاة — قرآن وأذكار وأهل البيت، كل حاجة بمصدرها */
+/* مشكاة العارفين — قرآن وأذكار وأهل البيت، كل حاجة بمصدرها */
 
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
@@ -16,7 +16,7 @@ const RECITERS = [
 ];
 
 const LOCAL = new Set([1, 36, 55, 67, 97, 103, 105, 106, 107, 108, 109, 110, 111, 112, 113, 114]);
-const DEF = { theme: 'night', font: 19, reciter: 'kazimi', vol: 90, speed: 1, fx: 'off', lastSurah: 1 };
+const DEF = { theme: 'green', font: 19, reciter: 'kazimi', vol: 90, speed: 1, fx: 'off', lastSurah: 1 };
 const S = Object.assign({}, DEF, JSON.parse(localStorage.getItem('mishkat.settings') || '{}'));
 const saveS = () => localStorage.setItem('mishkat.settings', JSON.stringify(S));
 
@@ -514,6 +514,18 @@ function settings() {
   VIEW.innerHTML = '';
   VIEW.appendChild(head('الإعدادات', 'كل حاجة بتتحفظ على موبايلك.'));
 
+  VIEW.appendChild(el('div', 'grp-lbl', 'الثيم'));
+  const themes = el('div', 'themes');
+  [['green', 'أخضر وذهبي', '#08251b', '#e8c983'], ['night', 'ليلي كحلي', '#0b1a2b', '#e8c983'],
+   ['day', 'فاتح ورقي', '#f5f1e3', '#7d5f1e'], ['rose', 'وردي هادئ', '#241a2b', '#efc0d0']].forEach(([v, t, bg, ac]) => {
+    const b = el('button', 'theme-card' + (S.theme === v ? ' on' : ''));
+    const sw = el('span', 'sw');
+    sw.style.background = 'linear-gradient(135deg,' + bg + ' 52%,' + ac + ' 52%)';
+    b.appendChild(sw); b.appendChild(el('b', '', t));
+    b.addEventListener('click', () => { S.theme = v; saveS(); applyTheme(); settings(); });
+    themes.appendChild(b);
+  });
+  VIEW.appendChild(themes);
   const set = el('div', 'set');
   const item = (lbl, hint, ctrl) => {
     const d = el('div', 'item');
@@ -534,7 +546,6 @@ function settings() {
     });
     return w;
   };
-  item('المظهر', 'ليل أو نهار', seg([['night', 'ليل'], ['day', 'نهار']], S.theme, v => { S.theme = v; saveS(); applyTheme(); settings(); }));
   item('حجم خط القراءة', '', (() => {
     const r = document.createElement('input'); r.type = 'range'; r.min = 16; r.max = 26; r.value = S.font;
     r.addEventListener('input', () => { S.font = +r.value; saveS(); document.documentElement.style.setProperty('--read', S.font + 'px'); });
@@ -584,7 +595,7 @@ function settings() {
   set2.appendChild(inst);
   VIEW.appendChild(set2);
 
-  VIEW.appendChild(el('p', 'note', 'مِشكاة — تطبيق خاص. النصوص كلها من مصادرها، والصوت من مصادره المذكورة تحت كل قسم.'));
+  VIEW.appendChild(el('p', 'note', 'مشكاة العارفين — تطبيق خاص. النصوص كلها من مصادرها، والصوت من مصادره المذكورة تحت كل قسم.'));
 }
 
 async function sources() {
@@ -607,7 +618,8 @@ async function sources() {
 /* ---------- router ---------- */
 function applyTheme() {
   document.documentElement.dataset.theme = S.theme;
-  document.querySelector('meta[name=theme-color]').content = S.theme === 'day' ? '#f6f0e2' : '#071a1c';
+  const tc = { green: '#08251b', night: '#0b1a2b', day: '#f5f1e3', rose: '#241a2b' };
+  document.querySelector('meta[name=theme-color]').content = tc[S.theme] || '#08251b';
   document.documentElement.style.setProperty('--read', S.font + 'px');
 }
 function setHijri() {
@@ -667,10 +679,14 @@ function route() {
       return;
     }
     const d = el('div');
-    d.appendChild(el('p', 'hint', 'أندرويد (كروم): من النقط التلاتة ⋮ اختاري «إضافة إلى الشاشة الرئيسية» أو «تثبيت التطبيق».'));
-    d.appendChild(el('p', 'hint', 'آيفون (سفاري): زر المشاركة ⬆️ ثم «إضافة إلى الشاشة الرئيسية».'));
-    d.appendChild(el('p', 'hint', 'لو بتفتحي اللينك من واتساب أو إنستجرام، افتحيه في كروم أو سفاري الأول.'));
-    sheet('تثبيت مِشكاة', d);
+    const step = (ic, t) => { const r = el('div', 'inst-step'); r.appendChild(el('span', 'si', ic)); r.appendChild(el('span', '', t)); d.appendChild(r); };
+    d.appendChild(el('p', 'hint', 'آيفون (سفاري) — ٣ خطوات:'));
+    step('⬆️', 'دوسي على زر المشاركة تحت.');
+    step('➕', 'اختاري «إضافة إلى الشاشة الرئيسية».');
+    step('✅', 'دوسي «إضافة» — الأيقونة تظهر على شاشتك.');
+    d.appendChild(el('p', 'hint', 'أندرويد (كروم): النقط التلاتة ⋮ ← «تثبيت التطبيق» أو «إضافة إلى الشاشة الرئيسية».'));
+    d.appendChild(el('p', 'hint', 'لو اللينك مفتوح من واتساب أو إنستجرام، افتحيه في كروم أو سفاري الأول.'));
+    sheet('تثبيت مشكاة العارفين', d);
   });
   show();
   setTimeout(show, 1500);
