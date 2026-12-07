@@ -431,7 +431,7 @@ async function story(id) {
 
 async function tibb() {
   VIEW.innerHTML = '';
-  VIEW.appendChild(head('الطب والشفاء', 'آيات الشفاء وأدعية العافية من الصحيفة السجادية.'));
+  VIEW.appendChild(head('الطب والشفاء', 'آيات الشفاء وأدعية العافية، وفصول من الرسالة الذهبية للإمام الرضا عليه السلام.'));
   const c = await data('content');
   const rd = el('div', 'reader');
   c.tibb.forEach(t => rd.appendChild(paper(t.title, t.source, t.text)));
