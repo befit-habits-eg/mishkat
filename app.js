@@ -1,0 +1,646 @@
+'use strict';
+/* مِشكاة — قرآن وأذكار وأهل البيت، كل حاجة بمصدرها */
+
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const el = (t, c, txt) => { const e = document.createElement(t); if (c) e.className = c; if (txt != null) e.textContent = txt; return e; };
+const AR = n => String(n).replace(/\d/g, d => '٠١٢٣٤٥٦٧٨٩'[d]);
+const fmt = s => { s = Math.max(0, Math.floor(s || 0)); return AR(Math.floor(s / 60)) + ':' + AR(String(s % 60).padStart(2, '0')); };
+
+const RECITERS = [
+  { id: 'kazimi', name: 'عامر الكاظمي', base: 'https://yahosein.net/quran/mp3/1/kazimi/kazimi', pad: 3 },
+  { id: 'sarraf', name: 'مصطفى الصراف', base: 'https://yahosein.net/quran/mp3/1/mostafasaraf/mostafasaraf', pad: 3 },
+  { id: 'hamdan', name: 'حسين حمدان', base: 'https://yahosein.net/quran/mp3/1/hamdan/hamdan', pad: 3 },
+  { id: 'fatimi', name: 'السيد مرتضى سادات فاطمي', base: 'https://yahosein.net/quran/mp3/1/fatimi/fatimi', pad: 3 },
+  { id: 'panahitosi', name: 'جواد بناهي طوسي', base: 'https://yahosein.net/quran/mp3/1/panahitosi/panahitosi', pad: 3 }
+];
+
+const DEF = { theme: 'night', font: 19, reciter: 'kazimi', vol: 90, speed: 1, fx: 'off', lastSurah: 1 };
+const S = Object.assign({}, DEF, JSON.parse(localStorage.getItem('mishkat.settings') || '{}'));
+const saveS = () => localStorage.setItem('mishkat.settings', JSON.stringify(S));
+
+const cache = {};
+async function data(name) {
+  if (cache[name]) return cache[name];
+  const r = await fetch('./data/' + name + '.json');
+  if (!r.ok) throw new Error('data ' + name);
+  cache[name] = await r.json();
+  return cache[name];
+}
+
+/* ---------- audio ---------- */
+const audio = $('#audio');
+let actx = null, srcNode = null, gainNode = null, eqLow = null, eqHigh = null, fxOk = false, fxChecked = false;
+let queue = [], qi = -1, playingKind = 'surah';
+
+function trackUrl(item) {
+  if (item.kind === 'surah') {
+    const r = RECITERS.find(x => x.id === (item.reciter || S.reciter)) || RECITERS[0];
+    return r.base + String(item.n).padStart(r.pad, '0') + '.mp3';
+  }
+  return item.url;
+}
+function buildFx() {
+  if (actx) return;
+  const Ctx = window.AudioContext || window.webkitAudioContext;
+  if (!Ctx) return;
+  actx = new Ctx();
+  srcNode = actx.createMediaElementSource(audio);
+  gainNode = actx.createGain();
+  eqLow = actx.createBiquadFilter(); eqLow.type = 'lowshelf'; eqLow.frequency.value = 180;
+  eqHigh = actx.createBiquadFilter(); eqHigh.type = 'highshelf'; eqHigh.frequency.value = 3200;
+  const comp = actx.createDynamicsCompressor();
+  comp.threshold.value = -18; comp.knee.value = 22; comp.ratio.value = 3.2; comp.attack.value = .004; comp.release.value = .22;
+  srcNode.connect(eqLow); eqLow.connect(eqHigh); eqHigh.connect(comp); comp.connect(gainNode); gainNode.connect(actx.destination);
+  applyFx();
+}
+function applyFx() {
+  if (!gainNode) return;
+  const on = S.fx !== 'off';
+  gainNode.gain.value = on ? Math.min(2.2, (S.vol / 100) * 1.75) : (S.vol / 100);
+  eqLow.gain.value = on ? 4.5 : 0;
+  eqHigh.gain.value = on ? 2.5 : 0;
+}
+async function corsOk(url) {
+  try {
+    const r = await fetch(url, { method: 'GET', headers: { Range: 'bytes=0-1' }, mode: 'cors' });
+    return r.ok || r.status === 206;
+  } catch (e) { return false; }
+}
+async function prepareFx(url) {
+  if (fxChecked) return fxOk;
+  fxChecked = true;
+  fxOk = await corsOk(url);
+  return fxOk;
+}
+
+function playItem(item, list) {
+  if (list) queue = list;
+  qi = queue.findIndex(x => x.id === item.id);
+  if (qi < 0) { queue = [item]; qi = 0; }
+  const it = queue[qi];
+  playingKind = it.kind;
+  $('#player').hidden = false;
+  $('#pl-title').textContent = it.title;
+  $('#pl-sub').textContent = it.sub || '';
+  const url = trackUrl(it);
+  const useFx = S.fx !== 'off';
+  prepareFx(url).then(ok => {
+    audio.crossOrigin = (useFx && ok) ? 'anonymous' : null;
+    audio.src = url;
+    if (useFx && ok) { buildFx(); try { actx.resume(); } catch (e) {} }
+    audio.playbackRate = S.speed || 1;
+    audio.volume = Math.min(1, S.vol / 100);
+    applyFx();
+    audio.play().catch(() => setState('اضغط تشغيل'));
+    $('#pl-state').textContent = (useFx ? (ok ? 'تأثير الصوت شغّال' : 'المصدر مش بيسمح بالتأثير') : '');
+  });
+  localStorage.setItem('mishkat.lastPlay', JSON.stringify({ kind: it.kind, id: it.id }));
+  markPlaying();
+}
+function markPlaying() {
+  const it = queue[qi];
+  $('#pl-toggle').innerHTML = '<svg class="ic"><use href="#' + (audio.paused ? 'i-play' : 'i-pause') + '"/></svg>';
+  if (it) $('#pl-sub').textContent = it.sub || '';
+}
+function setState(t) { $('#pl-state').textContent = t; }
+function togglePlay() {
+  if (!audio.src) { const last = queue[qi]; if (last) playItem(last); return; }
+  if (audio.paused) audio.play().catch(() => {}); else audio.pause();
+}
+audio.addEventListener('play', markPlaying);
+audio.addEventListener('pause', markPlaying);
+audio.addEventListener('timeupdate', () => {
+  const d = audio.duration || 0;
+  $('#pl-fill').style.width = d ? (audio.currentTime / d * 100) + '%' : '0%';
+  $('#pl-time').textContent = fmt(audio.currentTime);
+  $('#pl-dur').textContent = fmt(d);
+});
+audio.addEventListener('ended', () => { if (qi + 1 < queue.length) { qi++; playItem(queue[qi]); } else markPlaying(); });
+audio.addEventListener('error', () => setState('مش قادر يشغّل الصوت'));
+$('#pl-toggle').addEventListener('click', togglePlay);
+$('#pl-prev').addEventListener('click', () => { if (qi > 0) { qi--; playItem(queue[qi]); } });
+$('#pl-next').addEventListener('click', () => { if (qi + 1 < queue.length) { qi++; playItem(queue[qi]); } });
+$('#pl-bar').addEventListener('click', e => {
+  const r = e.currentTarget.getBoundingClientRect();
+  const x = (e.clientX - r.left) / r.width;
+  if (audio.duration) audio.currentTime = Math.max(0, Math.min(1, x)) * audio.duration;
+});
+
+/* ---------- helpers ---------- */
+function head(title, sub) {
+  const d = el('div', 'page-head');
+  d.appendChild(el('h1', 'page-title', title));
+  if (sub) d.appendChild(el('p', 'page-sub', sub));
+  return d;
+}
+function row(o) {
+  const a = el('a', 'row');
+  a.href = o.href || '#/';
+  if (o.num != null) a.appendChild(el('div', 'num', o.num));
+  const t = el('div', 'txt');
+  t.appendChild(el('div', 't1', o.t1));
+  if (o.t2) t.appendChild(el('div', 't2', o.t2));
+  a.appendChild(t);
+  if (o.badge) a.appendChild(el('span', 'badge', o.badge));
+  a.appendChild(el('span', 'chev', '›'));
+  return a;
+}
+function paper(title, src, body, cls) {
+  const p = el('div', 'paper');
+  p.appendChild(el('h3', '', title));
+  if (src) p.appendChild(el('p', 'src', src));
+  const b = el('div', 'body' + (cls ? ' ' + cls : ''), body);
+  p.appendChild(b);
+  return p;
+}
+function sheet(title, node) {
+  const wrap = el('div', 'sheet');
+  const box = el('div', 'box');
+  const hd = el('div', 'hd');
+  hd.appendChild(el('b', '', title));
+  const x = el('button', 'icon-btn sm', '✕');
+  x.addEventListener('click', () => wrap.remove());
+  hd.appendChild(x);
+  box.appendChild(hd);
+  box.appendChild(node);
+  wrap.appendChild(box);
+  wrap.addEventListener('click', e => { if (e.target === wrap) wrap.remove(); });
+  document.body.appendChild(wrap);
+  return wrap;
+}
+
+/* ---------- screens ---------- */
+const VIEW = $('#view');
+
+async function home() {
+  VIEW.innerHTML = '';
+  const arch = el('div', 'arch');
+  arch.appendChild(el('div', 'bism', 'بِسْمِ اللَّهِ الرَّحْمَنِ الرَّحِيمِ'));
+  const ay = el('div', 'ayah', '—');
+  arch.appendChild(ay);
+  arch.appendChild(el('div', 'ref', ''));
+  VIEW.appendChild(arch);
+  data('quran').then(q => {
+    const pool = [[1, 1], [2, 255], [24, 35], [13, 28], [94, 5], [2, 152], [3, 139], [65, 3], [39, 53], [57, 4]];
+    const day = Math.floor(Date.now() / 86400000) % pool.length;
+    const [s, a] = pool[day];
+    const su = q.surahs[s - 1];
+    ay.textContent = su.ayahs[a - 1];
+    arch.querySelector('.ref').textContent = 'سورة ' + su.name + ' — آية ' + AR(a);
+  }).catch(() => { ay.textContent = '﴿ أَلَا بِذِكْرِ اللَّهِ تَطْمَئِنُّ الْقُلُوبُ ﴾'; });
+
+  const g = el('div', 'grid');
+  const tiles = [
+    ['/quran', 'i-quran', 'القرآن الكريم', '٥ قرّاء — تلاوة كاملة', 'wide'],
+    ['/adhkar', 'i-beads', 'الأذكار', 'عدّاد لكل ذكر'],
+    ['/duas', 'i-dua', 'أدعية وزيارات', 'كميل، عاشوراء، التوسّل'],
+    ['/sahifa', 'i-book', 'الصحيفة السجادية', 'أدعية الإمام زين العابدين'],
+    ['/kafi', 'i-hadith', 'أحاديث أهل البيت', 'من الكافي'],
+    ['/nahj', 'i-book', 'نهج البلاغة', 'الإمام علي عليه السلام'],
+    ['/stories', 'i-story', 'قصص', 'من القرآن'],
+    ['/tibb', 'i-tibb', 'الطب والشفاء', 'آيات وأدعية'],
+    ['/radood', 'i-mic', 'رواديد', 'سيد سلام، الخاقاني، باسم'],
+    ['/settings', 'i-gear', 'الإعدادات', 'الصوت، الخط، المصادر']
+  ];
+  tiles.forEach(([href, ic, t, s, wide]) => {
+    const a = el('a', 'tile' + (wide ? ' wide' : ''));
+    a.href = '#' + href;
+    a.innerHTML = '<svg class="ic"><use href="#' + ic + '"/></svg>';
+    const txt = el('div', 'txt');
+    txt.appendChild(el('b', '', t));
+    txt.appendChild(el('span', '', s));
+    a.appendChild(txt);
+    const glow = el('div', 'glow'); a.appendChild(glow);
+    g.appendChild(a);
+  });
+  VIEW.appendChild(g);
+  VIEW.appendChild(el('p', 'note', 'كل نص هنا من كتاب معروف ومكتوب مصدره تحته. مفيش حديث أو نسبة من غير مصدر.'));
+  try {
+    const h = new Intl.DateTimeFormat('ar-SA-u-ca-islamic-umalqura', { day: 'numeric', month: 'long', year: 'numeric' }).format(new Date());
+    $('#hijri').textContent = h + ' هـ';
+  } catch (e) { $('#hijri').textContent = ''; }
+}
+
+async function quran() {
+  VIEW.innerHTML = '';
+  VIEW.appendChild(head('القرآن الكريم', '١١٤ سورة — اختاري القارئ وابدئي. الصوت بيتحمّل من موقع يا حسين.'));
+  const chips = el('div', 'chips');
+  RECITERS.forEach(r => {
+    const b = el('button', 'chip' + (r.id === S.reciter ? ' on' : ''), r.name);
+    b.addEventListener('click', () => { S.reciter = r.id; saveS(); quran(); });
+    chips.appendChild(b);
+  });
+  VIEW.appendChild(chips);
+  const search = el('div', 'search');
+  search.innerHTML = '<span style="color:var(--ink-3)">⌕</span>';
+  const inp = el('input'); inp.placeholder = 'دوّري على سورة…';
+  search.appendChild(inp);
+  VIEW.appendChild(search);
+  const list = el('div', 'list');
+  VIEW.appendChild(list);
+  const q = await data('quran');
+  const draw = (f = '') => {
+    list.innerHTML = '';
+    q.surahs.filter(s => !f || s.name.includes(f) || s.en.toLowerCase().includes(f.toLowerCase()) || String(s.n) === f)
+      .forEach(s => {
+        const r = row({ href: '#/surah/' + s.n, num: AR(s.n), t1: 'سورة ' + s.name, t2: s.type === 'Meccan' ? 'مكية · ' + AR(s.ayahs.length) + ' آية' : 'مدنية · ' + AR(s.ayahs.length) + ' آية' });
+        list.appendChild(r);
+      });
+  };
+  inp.addEventListener('input', () => draw(inp.value.trim()));
+  draw();
+}
+
+async function surah(n) {
+  n = +n;
+  VIEW.innerHTML = '';
+  const q = await data('quran');
+  const s = q.surahs[n - 1];
+  const rec = RECITERS.find(r => r.id === S.reciter) || RECITERS[0];
+  VIEW.appendChild(head('سورة ' + s.name, (s.type === 'Meccan' ? 'مكية' : 'مدنية') + ' · ' + AR(s.ayahs.length) + ' آية · بصوت ' + rec.name));
+  const tools = el('div', 'dua-tools');
+  const play = el('button', 'btn solid', '▶ اسمعي السورة');
+  play.addEventListener('click', () => {
+    const list = q.surahs.map(x => ({ id: 's' + x.n, kind: 'surah', n: x.n, title: 'سورة ' + x.name, sub: rec.name }));
+    playItem(list[n - 1], list);
+  });
+  tools.appendChild(play);
+  const all = el('a', 'btn ghost'); all.href = '#/quran'; all.textContent = 'كل السور';
+  tools.appendChild(all);
+  VIEW.appendChild(tools);
+  const rd = el('div', 'reader');
+  const p = el('div', 'paper');
+  p.appendChild(el('h3', '', 'سورة ' + s.name));
+  p.appendChild(el('p', 'src', 'النص: المصحف الشريف (رواية حفص عن عاصم) — الصوت: ' + rec.name + ' — يا حسين'));
+  const body = el('div', 'body ayah');
+  s.ayahs.forEach((a, i) => {
+    body.appendChild(document.createTextNode(a + ' '));
+    body.appendChild(el('span', 'ayah-mark', '﴿' + AR(i + 1) + '﴾'));
+    body.appendChild(document.createTextNode(' '));
+  });
+  p.appendChild(body);
+  rd.appendChild(p);
+  VIEW.appendChild(rd);
+  window.scrollTo(0, 0);
+}
+
+async function adhkar() {
+  VIEW.innerHTML = '';
+  VIEW.appendChild(head('الأذكار', 'اضغطي على الذكر عشان تعدّيه. العدّاد بيتحفظ على موبايلك.'));
+  const c = await data('content');
+  const counts = JSON.parse(localStorage.getItem('mishkat.counts') || '{}');
+  c.adhkar.forEach(d => {
+    const box = el('div', 'dhikr');
+    box.appendChild(el('div', 'txt', d.text));
+    box.appendChild(el('div', 'src', d.source));
+    const btn = el('button', 'count-btn', 'اضغطي للعدّ · ' + AR(counts[d.id] || 0) + ' / ' + AR(d.repeat || 1));
+    if ((counts[d.id] || 0) >= (d.repeat || 1)) btn.classList.add('done');
+    btn.addEventListener('click', () => {
+      counts[d.id] = (counts[d.id] || 0) + 1;
+      localStorage.setItem('mishkat.counts', JSON.stringify(counts));
+      const done = counts[d.id] >= (d.repeat || 1);
+      btn.textContent = done ? 'تمّ ✓ · ' + AR(counts[d.id]) : 'اضغطي للعدّ · ' + AR(counts[d.id]) + ' / ' + AR(d.repeat || 1);
+      btn.classList.toggle('done', done);
+      if (navigator.vibrate) navigator.vibrate(12);
+    });
+    box.appendChild(btn);
+    VIEW.appendChild(box);
+  });
+}
+
+async function duas() {
+  VIEW.innerHTML = '';
+  VIEW.appendChild(head('أدعية وزيارات', 'نصوص كاملة بمصدرها.'));
+  const ds = await data('duas');
+  const list = el('div', 'list');
+  ds.forEach(d => list.appendChild(row({ href: '#/dua/' + d.id, num: '﷽', t1: d.title, t2: d.sub })));
+  VIEW.appendChild(list);
+}
+
+async function dua(id) {
+  VIEW.innerHTML = '';
+  const ds = await data('duas');
+  const d = ds.find(x => x.id === id) || ds[0];
+  VIEW.appendChild(head(d.title, d.sub));
+  const rd = el('div', 'reader');
+  rd.appendChild(paper(d.title, 'المصدر: ' + d.source, d.text));
+  VIEW.appendChild(rd);
+  VIEW.appendChild(el('p', 'note', 'النص منقول زي ما هو من المصدر المذكور.'));
+  window.scrollTo(0, 0);
+}
+
+async function sahifa() {
+  VIEW.innerHTML = '';
+  VIEW.appendChild(head('الصحيفة السجادية', 'أدعية الإمام علي بن الحسين زين العابدين عليه السلام — ٥٠ دعاءً.'));
+  const items = await data('sahifa');
+  const list = el('div', 'list');
+  items.forEach((d, i) => list.appendChild(row({ href: '#/sahifa/' + i, num: AR(d.n), t1: d.title ? d.title.slice(0, 64) : 'الدعاء ' + AR(d.n), t2: 'الدعاء ' + AR(d.n) })));
+  VIEW.appendChild(list);
+}
+
+async function sahifaOne(i) {
+  VIEW.innerHTML = '';
+  const items = await data('sahifa');
+  const d = items[+i] || items[0];
+  VIEW.appendChild(head('الدعاء ' + AR(d.n), d.title.slice(0, 90)));
+  const rd = el('div', 'reader');
+  rd.appendChild(paper('الدعاء ' + AR(d.n), 'المصدر: الصحيفة السجادية — الإمام زين العابدين عليه السلام', d.text));
+  VIEW.appendChild(rd);
+  window.scrollTo(0, 0);
+}
+
+async function kafi() {
+  VIEW.innerHTML = '';
+  VIEW.appendChild(head('أحاديث أهل البيت', 'من كتاب الكافي — كتاب العقل والجهل، للشيخ الكليني.'));
+  const had = await data('kafi');
+  const list = el('div', 'list');
+  had.forEach(h => {
+    const a = el('div', 'row'); a.style.alignItems = 'flex-start';
+    a.appendChild(el('div', 'num', AR(h.n)));
+    const t = el('div', 'txt');
+    const body = el('div', 't1', h.text);
+    body.style.fontFamily = 'var(--naskh)'; body.style.fontSize = '16px'; body.style.lineHeight = '1.9';
+    body.style.display = '-webkit-box'; body.style.webkitLineClamp = '4'; body.style.webkitBoxOrient = 'vertical'; body.style.overflow = 'hidden';
+    t.appendChild(body);
+    t.appendChild(el('div', 't2', 'الكافي — كتاب العقل والجهل، الحديث ' + AR(h.n)));
+    a.appendChild(t);
+    a.addEventListener('click', () => {
+      const open = body.style.webkitLineClamp === 'unset';
+      body.style.webkitLineClamp = open ? '4' : 'unset';
+    });
+    list.appendChild(a);
+  });
+  VIEW.appendChild(list);
+  VIEW.appendChild(el('p', 'note', 'اضغطي على الحديث يتفتح كله. النصوص منقولة من نسخة الكتاب على ويكي مصدر.'));
+}
+
+async function nahj() {
+  VIEW.innerHTML = '';
+  VIEW.appendChild(head('نهج البلاغة', 'كلام الإمام علي عليه السلام — اختيار الشريف الرضي.'));
+  const n = await data('nahj');
+  const list = el('div', 'list');
+  list.appendChild(row({ href: '#/nahj/khotba', num: '١', t1: n.khotba.title, t2: 'خطبة' }));
+  n.hikam.forEach((h, i) => {
+    const a = el('div', 'row'); a.style.alignItems = 'flex-start';
+    a.appendChild(el('div', 'num', AR(i + 1)));
+    const t = el('div', 'txt');
+    const b = el('div', 't1', h); b.style.fontFamily = 'var(--naskh)'; b.style.fontSize = '16px'; b.style.lineHeight = '1.9';
+    t.appendChild(b);
+    t.appendChild(el('div', 't2', 'من حكم أمير المؤمنين عليه السلام'));
+    a.appendChild(t);
+    list.appendChild(a);
+  });
+  VIEW.appendChild(list);
+}
+
+async function nahjOne(which) {
+  const n = await data('nahj');
+  VIEW.innerHTML = '';
+  if (which === 'khotba') {
+    VIEW.appendChild(head(n.khotba.title, 'نهج البلاغة — الإمام علي عليه السلام'));
+    const rd = el('div', 'reader');
+    rd.appendChild(paper(n.khotba.title, 'المصدر: نهج البلاغة، تحقيق صبحي الصالح', n.khotba.text));
+    VIEW.appendChild(rd);
+  }
+  window.scrollTo(0, 0);
+}
+
+async function stories() {
+  VIEW.innerHTML = '';
+  VIEW.appendChild(head('قصص', 'قصص من القرآن الكريم — كل قصة بآياتها.'));
+  const c = await data('content');
+  const list = el('div', 'list');
+  c.stories.forEach(s => list.appendChild(row({ href: '#/story/' + s.id, num: '❖', t1: s.title, t2: s.sub })));
+  VIEW.appendChild(list);
+}
+
+async function story(id) {
+  VIEW.innerHTML = '';
+  const c = await data('content');
+  const s = c.stories.find(x => x.id === id) || c.stories[0];
+  VIEW.appendChild(head(s.title, s.sub));
+  const rd = el('div', 'reader');
+  s.parts.forEach(p => rd.appendChild(paper(p.title || s.title, p.ref, p.text, p.cls)));
+  VIEW.appendChild(rd);
+  window.scrollTo(0, 0);
+}
+
+async function tibb() {
+  VIEW.innerHTML = '';
+  VIEW.appendChild(head('الطب والشفاء', 'آيات الشفاء وأدعية العافية من الصحيفة السجادية.'));
+  const c = await data('content');
+  const rd = el('div', 'reader');
+  c.tibb.forEach(t => rd.appendChild(paper(t.title, t.source, t.text)));
+  VIEW.appendChild(rd);
+  VIEW.appendChild(el('p', 'note', c.tibbNote));
+}
+
+async function radood() {
+  VIEW.innerHTML = '';
+  VIEW.appendChild(head('رواديد', 'أحدث القصائد من القنوات الرسمية على يوتيوب. الصوت بيفتح على يوتيوب لو مفيش ملف مباشر.'));
+  const tr = await data('radood');
+  const names = [...new Set(tr.map(t => t.radood))];
+  const chips = el('div', 'chips');
+  let cur = names[0];
+  const list = el('div', '');
+  const draw = () => {
+    list.innerHTML = '';
+    tr.filter(t => t.radood === cur).forEach(t => {
+      const box = el('div', 'track');
+      const img = el('img'); img.loading = 'lazy'; img.src = 'https://i.ytimg.com/vi/' + t.vid + '/mqdefault.jpg'; img.alt = t.title;
+      box.appendChild(img);
+      const txt = el('div', 'txt');
+      txt.appendChild(el('div', 't1', t.title));
+      const sub = [t.poet ? 'كلمات: ' + t.poet : '', t.date ? AR(t.date) : ''].filter(Boolean).join(' · ');
+      txt.appendChild(el('div', 't2', sub));
+      box.appendChild(txt);
+      const acts = el('div', 'acts');
+      if (t.mp3) {
+        const b = el('button', 'mini', '▶ استماع');
+        b.addEventListener('click', () => playItem({ id: 'r' + t.vid, kind: 'mp3', url: t.mp3, title: t.title, sub: t.radood + ' — مكتبة روضة' }, [{ id: 'r' + t.vid, kind: 'mp3', url: t.mp3, title: t.title, sub: t.radood }]));
+        acts.appendChild(b);
+      }
+      const y = el('button', 'mini', 'يوتيوب');
+      y.addEventListener('click', () => {
+        const w = el('div', 'frame-wrap');
+        w.innerHTML = '<iframe src="https://www.youtube-nocookie.com/embed/' + t.vid + '?autoplay=1&rel=0" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe>';
+        sheet(t.radood + ' — ' + t.title, w);
+      });
+      acts.appendChild(y);
+      box.appendChild(acts);
+      list.appendChild(box);
+    });
+  };
+  names.forEach(n => {
+    const b = el('button', 'chip' + (n === cur ? ' on' : ''), n);
+    b.addEventListener('click', () => { cur = n; $$('.chip', chips).forEach(c => c.classList.remove('on')); b.classList.add('on'); draw(); });
+    chips.appendChild(b);
+  });
+  VIEW.appendChild(chips);
+  VIEW.appendChild(list);
+  draw();
+  VIEW.appendChild(el('p', 'note', 'القصائد والكلمات ملك أصحابها. التطبيق بيعرض أحدث المنشور على القناة الرسمية للرادود، والكلمات المكتوبة بتتحط بس لما تكون منشورة رسميًا.'));
+}
+
+function more() {
+  VIEW.innerHTML = '';
+  VIEW.appendChild(head('المزيد', 'الكتب والقصص والطب والإعدادات.'));
+  const list = el('div', 'list');
+  [
+    ['/sahifa', 'الصحيفة السجادية', '٥٠ دعاءً'],
+    ['/kafi', 'أحاديث أهل البيت', 'الكافي — كتاب العقل والجهل'],
+    ['/nahj', 'نهج البلاغة', 'الخطبة الشقشقية وحِكم'],
+    ['/stories', 'قصص', 'من القرآن'],
+    ['/tibb', 'الطب والشفاء', 'آيات وأدعية'],
+    ['/sources', 'المصادر', 'كل الكتب اللي اتاخدت منها النصوص'],
+    ['/settings', 'الإعدادات', 'الصوت والخط والمظهر']
+  ].forEach(([h, t, s]) => list.appendChild(row({ href: '#' + h, num: '•', t1: t, t2: s })));
+  VIEW.appendChild(list);
+}
+
+function settings() {
+  VIEW.innerHTML = '';
+  VIEW.appendChild(head('الإعدادات', 'كل حاجة بتتحفظ على موبايلك.'));
+
+  const set = el('div', 'set');
+  const item = (lbl, hint, ctrl) => {
+    const d = el('div', 'item');
+    const l = el('div');
+    l.appendChild(el('div', 'lbl', lbl));
+    if (hint) l.appendChild(el('div', 'hint', hint));
+    d.appendChild(l);
+    d.appendChild(ctrl);
+    set.appendChild(d);
+    return d;
+  };
+  const seg = (opts, val, cb) => {
+    const w = el('div', 'seg');
+    opts.forEach(([v, t]) => {
+      const b = el('button', v === val ? 'on' : '', t);
+      b.addEventListener('click', () => { cb(v); });
+      w.appendChild(b);
+    });
+    return w;
+  };
+  item('المظهر', 'ليل أو نهار', seg([['night', 'ليل'], ['day', 'نهار']], S.theme, v => { S.theme = v; saveS(); applyTheme(); settings(); }));
+  item('حجم خط القراءة', '', (() => {
+    const r = document.createElement('input'); r.type = 'range'; r.min = 16; r.max = 26; r.value = S.font;
+    r.addEventListener('input', () => { S.font = +r.value; saveS(); document.documentElement.style.setProperty('--read', S.font + 'px'); });
+    return r;
+  })());
+  item('القارئ الافتراضي', 'بيتغيّر من شاشة القرآن كمان', (() => {
+    const s = document.createElement('select');
+    s.style.cssText = 'background:var(--panel2);color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:7px;font-family:var(--sans)';
+    RECITERS.forEach(r => { const o = document.createElement('option'); o.value = r.id; o.textContent = r.name; if (r.id === S.reciter) o.selected = true; s.appendChild(o); });
+    s.addEventListener('change', () => { S.reciter = s.value; saveS(); });
+    return s;
+  })());
+  item('الصوت', '', (() => {
+    const r = document.createElement('input'); r.type = 'range'; r.min = 20; r.max = 100; r.value = S.vol;
+    r.addEventListener('input', () => { S.vol = +r.value; saveS(); audio.volume = Math.min(1, S.vol / 100); applyFx(); });
+    return r;
+  })());
+  item('السرعة', '', seg([[0.75, 'أبطأ'], [1, 'عادي'], [1.25, 'أسرع']], S.speed, v => { S.speed = v; saveS(); audio.playbackRate = v; settings(); }));
+  item('تأثير الصوت', 'فخم = صوت أعمق وأعلى. بيشتغل لما مصدر الصوت يسمح بالمعالجة.', seg([['off', 'عادي'], ['on', 'فخم']], S.fx, v => {
+    S.fx = v; saveS(); fxChecked = false;
+    if (v === 'on') {
+      sheet('تأثير الصوت', (() => {
+        const d = el('div');
+        d.appendChild(el('p', 'hint', 'التأثير بيشتغل على صوت الرواديد من مكتبة روضة (المصدر بيسمح). تلاوات القرآن من موقع يا حسين مش بتسمح بالمعالجة، فهنا بتحكمي في الصوت والسرعة بس.'));
+        return d;
+      })());
+    }
+    settings();
+  }));
+  VIEW.appendChild(set);
+
+  const set2 = el('div', 'set');
+  const links = [
+    ['/sources', 'المصادر والمراجع', 'كل كتاب اتاخد منه نص'],
+  ];
+  links.forEach(([h, t, s]) => {
+    const a = el('a', 'item'); a.href = '#' + h;
+    const l = el('div'); l.appendChild(el('div', 'lbl', t));
+    a.appendChild(l); a.appendChild(el('span', 'chev', '›'));
+    set2.appendChild(a);
+  });
+  const inst = el('div', 'item');
+  const il = el('div');
+  il.appendChild(el('div', 'lbl', 'تثبيت التطبيق على الشاشة'));
+  il.appendChild(el('div', 'hint', 'أندرويد (كروم): من النقط التلاتة ⋮ اختاري «إضافة إلى الشاشة الرئيسية». آيفون (سفاري): زر المشاركة ثم «إضافة إلى الشاشة الرئيسية». لو بتفتحي اللينك جوه واتساب أو إنستجرام، افتحيه في كروم الأول.'));
+  inst.appendChild(il);
+  set2.appendChild(inst);
+  VIEW.appendChild(set2);
+
+  VIEW.appendChild(el('p', 'note', 'مِشكاة — تطبيق خاص. النصوص كلها من مصادرها، والصوت من مصادره المذكورة تحت كل قسم.'));
+}
+
+async function sources() {
+  VIEW.innerHTML = '';
+  VIEW.appendChild(head('المصادر', 'كل نص في التطبيق ليه مصدر مكتوب.'));
+  const c = await data('content');
+  const list = el('div', 'list');
+  c.sources.forEach(s => {
+    const a = el('a', 'row'); a.href = s.url; a.target = '_blank'; a.rel = 'noopener';
+    a.appendChild(el('div', 'num', '⌘'));
+    const t = el('div', 'txt');
+    t.appendChild(el('div', 't1', s.name));
+    t.appendChild(el('div', 't2', s.note));
+    a.appendChild(t);
+    list.appendChild(a);
+  });
+  VIEW.appendChild(list);
+}
+
+/* ---------- router ---------- */
+function applyTheme() {
+  document.documentElement.dataset.theme = S.theme;
+  document.querySelector('meta[name=theme-color]').content = S.theme === 'day' ? '#f6f0e2' : '#071a1c';
+  document.documentElement.style.setProperty('--read', S.font + 'px');
+}
+function setHijri() {
+  try {
+    const h = new Intl.DateTimeFormat('ar-SA-u-ca-islamic-umalqura', { day: 'numeric', month: 'long', year: 'numeric' }).format(new Date());
+    $('#hijri').textContent = h + ' هـ';
+  } catch (e) { $('#hijri').textContent = ''; }
+}
+function route() {
+  setHijri();
+  const h = (location.hash || '#/').replace(/^#/, '');
+  const p = h.split('/').filter(Boolean);
+  const root = '/' + (p[0] || '');
+  $$('.tabs a').forEach(a => a.classList.toggle('on', a.dataset.r === root || (root === '/more' && ['/sahifa', '/kafi', '/nahj', '/stories', '/tibb', '/sources', '/settings'].includes(root))));
+  const r = p[0] || '';
+  try {
+    if (!r) home();
+    else if (r === 'quran') quran();
+    else if (r === 'surah') surah(p[1]);
+    else if (r === 'adhkar') adhkar();
+    else if (r === 'duas') duas();
+    else if (r === 'dua') dua(p[1]);
+    else if (r === 'sahifa') p[1] != null ? sahifaOne(p[1]) : sahifa();
+    else if (r === 'kafi') kafi();
+    else if (r === 'nahj') p[1] ? nahjOne(p[1]) : nahj();
+    else if (r === 'stories') stories();
+    else if (r === 'story') story(p[1]);
+    else if (r === 'tibb') tibb();
+    else if (r === 'radood') radood();
+    else if (r === 'more') more();
+    else if (r === 'settings') settings();
+    else if (r === 'sources') sources();
+    else home();
+  } catch (e) {
+    VIEW.innerHTML = '';
+    VIEW.appendChild(el('p', 'empty', 'حصلت مشكلة في تحميل الصفحة. جرّبي تاني.'));
+  }
+  window.scrollTo(0, 0);
+}
+window.addEventListener('hashchange', route);
+applyTheme();
+$('#btn-settings').addEventListener('click', () => { location.hash = '#/settings'; });
+
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js').catch(() => {}));
+}
+route();
