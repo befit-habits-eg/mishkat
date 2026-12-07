@@ -1,0 +1,28 @@
+name: fetch-audio
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: download short surahs
+        run: |
+          mkdir -p audio
+          ok=0
+          for n in 001 036 055 067 097 103 105 106 107 108 109 110 111 112 113 114; do
+            curl -sSL --max-time 180 -A "Mozilla/5.0" -o "audio/$n.mp3" "https://yahosein.net/quran/mp3/1/kazimi/kazimi$n.mp3" || true
+            sz=$(stat -c%s "audio/$n.mp3" 2>/dev/null || echo 0)
+            if [ "$sz" -lt 20000 ]; then echo "skip $n ($sz bytes)"; rm -f "audio/$n.mp3"; else ok=$((ok+1)); echo "ok $n $sz"; fi
+          done
+          echo "downloaded $ok files"
+          ls -l audio || true
+      - name: commit
+        run: |
+          git config user.name "mishkat-bot"
+          git config user.email "bot@users.noreply.github.com"
+          git add audio || true
+          git commit -m "audio: قصار السور + يس والرحمن والملك (ملفات محلية)" || echo "nothing to commit"
+          git push || true
