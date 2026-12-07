@@ -1,5 +1,5 @@
-const CACHE = 'mishkat-v2';
-const SHELL = ['./','./index.html','./styles.css','./app.js','./manifest.webmanifest',
+const CACHE = 'mishkat-v3';
+const SHELL = ['./','./index.html','./styles.css?v=7','./app.js?v=7','./manifest.webmanifest',
   './data/quran.json','./data/content.json','./data/duas.json','./data/sahifa.json',
   './data/kafi.json','./data/nahj.json','./data/radood.json',
   './icons/icon-180.png','./icons/icon-192.png','./icons/icon-512.png'];
