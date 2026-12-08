@@ -362,3 +362,10 @@ body.yt-on #view{padding-bottom:44vh}
 .favdel{flex:none;border:0;background:none;color:var(--ink-2);padding:6px;cursor:pointer}
 .favdel .ic{width:16px;height:16px}
 .favdel{font-size:15px;line-height:1}
+.resume{display:flex;align-items:center;gap:10px;margin:2px 14px 10px;padding:12px 14px;border-radius:16px;
+  border:1px solid var(--line-2);background:linear-gradient(180deg,rgba(232,201,131,.14),rgba(232,201,131,.05));
+  text-decoration:none;color:var(--ink)}
+.resume .ic{width:22px;height:22px;color:var(--gold-2);flex:none}
+.resume .rt{display:flex;flex-direction:column;line-height:1.35}
+.resume b{font-size:13.5px;color:var(--ink)}
+.resume i{font-style:normal;font-size:12px;color:var(--ink-2)}

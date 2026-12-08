@@ -229,6 +229,12 @@ async function home() {
   arch.appendChild(ay);
   arch.appendChild(el('div', 'ref', ''));
   VIEW.appendChild(arch);
+  if (S.read && S.read.n) {
+    const card = el('a', 'resume');
+    card.href = '#/surah/' + S.read.n;
+    card.innerHTML = '<svg class="ic"><use href="#i-quran"/></svg><span class="rt"><b>كمّلي وردك</b><i>سورة ' + S.read.name + '</i></span>';
+    VIEW.appendChild(card);
+  }
   data('quran').then(q => {
     const pool = [[1, 1], [2, 255], [24, 35], [13, 28], [94, 5], [2, 152], [3, 139], [65, 3], [39, 53], [57, 4]];
     const day = Math.floor(Date.now() / 86400000) % pool.length;
@@ -319,6 +325,13 @@ async function surah(n) {
   tools.appendChild(play);
   const all = el('a', 'btn ghost'); all.href = '#/quran'; all.textContent = 'كل السور';
   tools.appendChild(all);
+  const mark = el('button', 'btn ghost', 'علّمي وقفتي هنا');
+  mark.addEventListener('click', () => {
+    S.read = { n: n, name: s.name, at: Date.now() };
+    saveS();
+    toast('اتحفظ وردك: سورة ' + s.name);
+  });
+  tools.appendChild(mark);
   VIEW.appendChild(tools);
   const rd = el('div', 'reader');
   const p = el('div', 'paper');
