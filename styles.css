@@ -361,3 +361,4 @@ body.yt-on #view{padding-bottom:44vh}
 .favbtn .ic{width:15px;height:15px}
 .favdel{flex:none;border:0;background:none;color:var(--ink-2);padding:6px;cursor:pointer}
 .favdel .ic{width:16px;height:16px}
+.favdel{font-size:15px;line-height:1}

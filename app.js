@@ -409,7 +409,7 @@ function favs() {
   a.forEach(f => {
     const r = row({ href: f.href || '#/', num: '★', t1: f.title, t2: f.sub });
     const del = el('button', 'favdel');
-    del.innerHTML = '<svg class="ic"><use href="#i-x"/></svg>';
+    del.textContent = '✕';
     del.addEventListener('click', e => { e.preventDefault(); e.stopPropagation(); setFavs(getFavs().filter(x => x.key !== f.key)); favs(); });
     r.appendChild(del);
     list.appendChild(r);
