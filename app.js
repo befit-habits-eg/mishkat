@@ -431,13 +431,13 @@ async function dua(id) {
   const ds = await data('duas');
   const d = ds.find(x => x.id === id) || ds[0];
   VIEW.appendChild(head(d.title, d.sub));
-  const rd = el('div', 'reader');
-  rd.appendChild(paper(d.title, 'المصدر: ' + d.source, d.text));
-  VIEW.appendChild(rd);
   const acts = el('div', 'actrow');
   acts.appendChild(favBtn('dua', d.id, d.title, d.sub, '#/dua/' + d.id));
   acts.appendChild(shareBtn(d.title));
   VIEW.appendChild(acts);
+  const rd = el('div', 'reader');
+  rd.appendChild(paper(d.title, 'المصدر: ' + d.source, d.text));
+  VIEW.appendChild(rd);
   VIEW.appendChild(el('p', 'note', 'النص منقول زي ما هو من المصدر المذكور.'));
   window.scrollTo(0, 0);
 }
