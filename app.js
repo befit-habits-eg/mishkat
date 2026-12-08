@@ -360,6 +360,63 @@ async function adhkar() {
   });
 }
 
+
+/* ===== المفضلة والمشاركة ===== */
+const FAV_KEY = 'mishkat.favs';
+const getFavs = () => { try { return JSON.parse(localStorage.getItem(FAV_KEY) || '[]'); } catch (e) { return []; } };
+const setFavs = a => localStorage.setItem(FAV_KEY, JSON.stringify(a));
+const isFav = (k, id) => getFavs().some(f => f.key === k + ':' + id);
+function toggleFav(k, id, title, sub, href) {
+  let a = getFavs();
+  const key = k + ':' + id;
+  if (a.some(f => f.key === key)) { a = a.filter(f => f.key !== key); toast('اتشال من المفضلة'); }
+  else { a.unshift({ key, kind: k, id, title, sub: sub || '', href: href || '' }); toast('اتحفظ في المفضلة'); }
+  setFavs(a);
+  return isFav(k, id);
+}
+function favBtn(k, id, title, sub, href) {
+  const b = el('button', 'favbtn');
+  const paint = () => {
+    const on = isFav(k, id);
+    b.classList.toggle('on', on);
+    b.innerHTML = '<svg class="ic"><use href="#' + (on ? 'i-star-fill' : 'i-star') + '"/></svg> ' + (on ? 'في المفضلة' : 'أضيفي للمفضلة');
+  };
+  paint();
+  b.addEventListener('click', () => { toggleFav(k, id, title, sub, href); paint(); });
+  return b;
+}
+function shareBtn(title, url) {
+  const b = el('button', 'favbtn');
+  b.innerHTML = '<svg class="ic"><use href="#i-share"/></svg> مشاركة';
+  b.addEventListener('click', async () => {
+    const u = url || location.href;
+    try {
+      if (navigator.share) await navigator.share({ title, text: title, url: u });
+      else { await navigator.clipboard.writeText(title + ' — ' + u); toast('اتنسخ اللينك'); }
+    } catch (e) {}
+  });
+  return b;
+}
+function favs() {
+  VIEW.innerHTML = '';
+  VIEW.appendChild(head('المفضلة', 'كل اللي حفظتيه في مكان واحد.'));
+  const a = getFavs();
+  if (!a.length) {
+    VIEW.appendChild(el('p', 'empty', 'لسه مفيش حاجة في المفضلة. اضغطي النجمة في أي دعاء أو زيارة وهو هيظهر هنا.'));
+    return;
+  }
+  const list = el('div', 'list');
+  a.forEach(f => {
+    const r = row({ href: f.href || '#/', num: '★', t1: f.title, t2: f.sub });
+    const del = el('button', 'favdel');
+    del.innerHTML = '<svg class="ic"><use href="#i-x"/></svg>';
+    del.addEventListener('click', e => { e.preventDefault(); e.stopPropagation(); setFavs(getFavs().filter(x => x.key !== f.key)); favs(); });
+    r.appendChild(del);
+    list.appendChild(r);
+  });
+  VIEW.appendChild(list);
+}
+
 async function duas() {
   VIEW.innerHTML = '';
   VIEW.appendChild(head('أدعية وزيارات', 'نصوص كاملة بمصدرها.'));
@@ -377,6 +434,10 @@ async function dua(id) {
   const rd = el('div', 'reader');
   rd.appendChild(paper(d.title, 'المصدر: ' + d.source, d.text));
   VIEW.appendChild(rd);
+  const acts = el('div', 'actrow');
+  acts.appendChild(favBtn('dua', d.id, d.title, d.sub, '#/dua/' + d.id));
+  acts.appendChild(shareBtn(d.title));
+  VIEW.appendChild(acts);
   VIEW.appendChild(el('p', 'note', 'النص منقول زي ما هو من المصدر المذكور.'));
   window.scrollTo(0, 0);
 }
@@ -831,6 +892,8 @@ function more() {
     ['/sahifa', 'الصحيفة السجادية', '٥٠ دعاءً'],
     ['/kafi', 'أحاديث أهل البيت', 'الكافي — كتاب العقل والجهل'],
     ['/tasbih', 'المسبحة', 'تسبيح الزهراء وعدّاد التسبيح'],
+    ['/prayer', 'مواقيت الصلاة', 'المنصورة — والقبلة'],
+    ['/favs', 'المفضلة', 'الأدعية والزيارات اللي حفظتيها'],
     ['/nahj', 'نهج البلاغة', 'الخطبة الشقشقية وحِكم'],
     ['/stories', 'قصص', 'من القرآن'],
     ['/tibb', 'الطب والشفاء', 'آيات وأدعية'],
@@ -981,6 +1044,7 @@ function route() {
     else if (r === 'radood') radood();
     else if (r === 'tasbih') tasbih();
     else if (r === 'prayer') prayer();
+    else if (r === 'favs') favs();
     else if (r === 'more') more();
     else if (r === 'settings') settings();
     else if (r === 'sources') sources();
