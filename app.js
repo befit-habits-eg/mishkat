@@ -641,11 +641,7 @@ async function radood() {
   const drawAlbums = () => {
     grid.innerHTML = '';
     grid.classList.add('agrid');
-    if (album) {
-      const back = el('button', 'chip on', '→ كل الألبومات');
-      back.addEventListener('click', () => { album = null; draw(); });
-      grid.appendChild(back);
-    } else {
+    {
       albums.forEach(a => {
         const c = el('div', 'acell');
         const art = el('div', 'aart');
@@ -662,7 +658,15 @@ async function radood() {
   const draw = () => {
     grid.innerHTML = '';
     grid.classList.remove('agrid');
-    if (cur === 'albums') { drawAlbums(); return; }
+    if (cur === 'albums' && !album) { backRow.hidden = true; backRow.innerHTML = ''; drawAlbums(); return; }
+    backRow.innerHTML = '';
+    backRow.hidden = !(cur === 'albums' && album);
+    if (cur === 'albums' && album) {
+      const back = el('button', 'chip on', '→ كل الألبومات');
+      back.addEventListener('click', () => { album = null; draw(); });
+      backRow.appendChild(back);
+      backRow.appendChild(el('span', 'albname', album.title));
+    }
     const list = shown();
     $$('.artist', strip).forEach(a => {
       const nm = a.querySelector('.an').textContent;
@@ -708,11 +712,13 @@ async function radood() {
   });
   VIEW.appendChild(chips);
 
+  const backRow = el('div', 'backrow');
+  backRow.hidden = true;
   const bar = el('div', 'secbar');
   bar.appendChild(el('div', 'grp-lbl', 'القصائد'));
   bar.appendChild(playAll);
   VIEW.appendChild(bar);
-
+  VIEW.appendChild(backRow);
   VIEW.appendChild(grid);
   draw();
   VIEW.appendChild(el('p', 'note', '«فيديو» بيشغّل القصيدة جوه التطبيق من القناة الرسمية، وبيتوقف أول ما تخرجي من القسم (مفيش تشغيل في الخلفية من يوتيوب). «صوت» بيظهر بس لو القصيدة منشورة كملف صوتي من الناشر نفسه بيسمح بالاستخدام ده، ولسه مفيش قصايد بالشكل ده — فكل القصايد دلوقتي فيديو.'));
