@@ -615,7 +615,7 @@ async function radood() {
 
   VIEW.appendChild(grid);
   draw();
-  VIEW.appendChild(el('p', 'note', '«فيديو» بيشغّل القصيدة جوه التطبيق. «صوت» بيظهر لما تكون فيه ملف صوت مباشر للقصيدة، وساعتها بتفضل شغالة وانت بره التطبيق. القصائد اللي معندهاش ملف صوت مباشر فيديو بس لحد ما نضيف ملفاتها.'));
+  VIEW.appendChild(el('p', 'note', '«فيديو» بيشغّل القصيدة جوه التطبيق من القناة الرسمية، وبيتوقف أول ما تخرجي من القسم (مفيش تشغيل في الخلفية من يوتيوب). «صوت» بيظهر بس لو القصيدة منشورة كملف صوتي من الناشر نفسه بيسمح بالاستخدام ده، ولسه مفيش قصايد بالشكل ده — فكل القصايد دلوقتي فيديو.'));
   VIEW.appendChild(el('p', 'note', 'القصائد ملك أصحابها. كل قصيدة بتتشغّل جوه التطبيق من القناة الرسمية للرادود، واسم الشاعر بيتكتب لما يكون مذكور في المنشور نفسه.'));
 }
 
@@ -990,7 +990,16 @@ function route() {
     VIEW.appendChild(el('p', 'empty', 'حصلت مشكلة في تحميل الصفحة. جرّبي تاني.'));
   }
   const yw = $('#yt-wrap');
-  if (yw) yw.classList.toggle('mini', ytMode && root !== '/radood');
+  if (yw && ytMode && root !== '/radood') {
+    // الفيديو بيتوقف أول ما تخرجي من قسم الرواديد — مفيش تشغيل في الخلفية من يوتيوب
+    ytMode = false;
+    const host = document.getElementById('yt-host');
+    if (host) host.innerHTML = '';
+    yw.hidden = true;
+    yw.classList.remove('mini');
+    $('#player').hidden = true;
+    document.body.classList.remove('yt-on');
+  }
   const pl = $('#player');
   document.body.classList.toggle('has-player', !!(pl && !pl.hidden));
   window.scrollTo(0, 0);

@@ -1,4 +1,4 @@
-const CACHE = 'mishkat-v13';
+const CACHE = 'mishkat-v14';
 const SHELL = ['./','./index.html','./styles.css?v=7','./app.js?v=7','./manifest.webmanifest',
   './data/quran.json','./data/content.json','./data/duas.json','./data/sahifa.json',
   './data/kafi.json','./data/nahj.json','./data/radood.json',
