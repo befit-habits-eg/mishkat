@@ -573,7 +573,7 @@ async function radood() {
   VIEW.appendChild(head('رواديد', 'قصائد من القنوات الرسمية — بتشتغل جوه التطبيق من غير ما تخرجي.'));
 
   const CATS = [
-    ['new', 'أحدث الإصدارات'], ['all', 'الكل'], ['albums', 'ألبومات'],
+    ['albums', 'ألبومات'], ['new', 'أحدث الإصدارات'], ['all', 'الكل'],
     ['husayni', 'حسيني'], ['sad', 'حزين'], ['madih', 'مدح وفرح']
   ];
   const catOf = t => {
@@ -590,6 +590,8 @@ async function radood() {
 
   let cur = 'new';
   let only = null; // reciter filter
+  let album = null;
+  const albums = await data('albums').catch(() => []);
 
   // ---- شريط الرواديد ----
   const reciters = [];
@@ -623,6 +625,7 @@ async function radood() {
 
   const grid = el('div', 'rgrid');
   const shown = () => {
+    if (album) return album.tracks.map(t => ({ vid: t.vid, title: t.title, radood: 'سيد سلام الحسيني', date: '', cat: 'husayni', album: true }));
     let a = sorted.filter(t => !only || t.radood === only);
     if (cur === 'albums') a = a.filter(t => t.radood === 'سيد سلام الحسيني');
     else if (cur !== 'all' && cur !== 'new') a = a.filter(t => t.cat === cur);
@@ -635,8 +638,31 @@ async function radood() {
     for (let i = 0; i < 15; i++) keys.forEach(k => { if (by[k][i]) out.push(by[k][i]); });
     return out;
   };
+  const drawAlbums = () => {
+    grid.innerHTML = '';
+    grid.classList.add('agrid');
+    if (album) {
+      const back = el('button', 'chip on', '→ كل الألبومات');
+      back.addEventListener('click', () => { album = null; draw(); });
+      grid.appendChild(back);
+    } else {
+      albums.forEach(a => {
+        const c = el('div', 'acell');
+        const art = el('div', 'aart');
+        art.innerHTML = '<img src="' + (a.cover || ('https://i.ytimg.com/vi/' + (a.tracks[0] && a.tracks[0].vid) + '/mqdefault.jpg')) + '" alt="" loading="lazy">';
+        art.addEventListener('click', () => { album = a; draw(); });
+        c.appendChild(art);
+        c.appendChild(el('div', 'r1', a.title));
+        c.appendChild(el('div', 'r2', AR(a.tracks.length) + ' قصيدة'));
+        grid.appendChild(c);
+      });
+      return;
+    }
+  };
   const draw = () => {
     grid.innerHTML = '';
+    grid.classList.remove('agrid');
+    if (cur === 'albums') { drawAlbums(); return; }
     const list = shown();
     $$('.artist', strip).forEach(a => {
       const nm = a.querySelector('.an').textContent;
@@ -677,7 +703,7 @@ async function radood() {
 
   CATS.forEach(([k, label]) => {
     const b = el('button', 'chip' + (k === cur ? ' on' : ''), label);
-    b.addEventListener('click', () => { cur = k; $$('.chip', chips).forEach(c => c.classList.remove('on')); b.classList.add('on'); draw(); });
+    b.addEventListener('click', () => { cur = k; album = null; $$('.chip', chips).forEach(c => c.classList.remove('on')); b.classList.add('on'); draw(); });
     chips.appendChild(b);
   });
   VIEW.appendChild(chips);
